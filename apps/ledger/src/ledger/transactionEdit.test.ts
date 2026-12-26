@@ -98,6 +98,7 @@ describe("getTransaction", () => {
       mode: "payment",
       aggregation: "always",
       source: "zaim_csv",
+      isSimpleEntry: false,
       fromAccountId: m.wallet,
       toAccountId: null,
       placeName: "スーパー",
@@ -215,6 +216,7 @@ describe("createTransaction", () => {
       mode: "payment",
       aggregation: "never",
       source: "manual",
+      isSimpleEntry: false,
       fromAccountId: m.bank,
       toAccountId: null,
       placeName: "スーパー",
@@ -501,6 +503,7 @@ describe("updateTransaction", () => {
       mode: "payment",
       aggregation: "never",
       source: "zaim_csv",
+      isSimpleEntry: false,
       fromAccountId: m.bank,
       toAccountId: null,
       placeName: null,
@@ -526,6 +529,22 @@ describe("updateTransaction", () => {
           isAdvanceTarget: false,
         },
       ],
+    });
+  });
+
+  test("簡易登録の印は、指定したときだけ変える", async () => {
+    const { db, sqlite } = createTestLedgerDb();
+    const m = seedMasters(sqlite);
+    const id = insertPayment(sqlite, m, "statement_csv");
+    sqlite.prepare("UPDATE transactions SET is_simple_entry = 1 WHERE id = ?").run(id);
+
+    await updateTransaction(db, id, paymentUpdate(m));
+    expect(await getTransaction(db, id)).toMatchObject({ isSimpleEntry: true });
+
+    await updateTransaction(db, id, paymentUpdate(m, { isSimpleEntry: false }));
+    expect(await getTransaction(db, id)).toMatchObject({
+      isSimpleEntry: false,
+      source: "statement_csv",
     });
   });
 
@@ -668,6 +687,13 @@ describe("checkModeRules", () => {
     placeName: null,
     items: [item],
   };
+
+  test("支出のほかを簡易登録にすると理由を返す", () => {
+    expect(checkModeRules("payment", { ...base, isSimpleEntry: true })).toBeNull();
+    expect(checkModeRules("income", { ...base, isSimpleEntry: true })).toBe(
+      "簡易登録にできるのは支出だけです",
+    );
+  });
 
   test("支出に入金先があれば理由を返す", () => {
     expect(checkModeRules("payment", { ...base, fromAccountId: 1, toAccountId: 2 })).toBe(

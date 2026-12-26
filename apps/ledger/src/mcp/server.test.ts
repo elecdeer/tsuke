@@ -143,6 +143,37 @@ describe("取引の tool", () => {
     expect(jsonOf(listed)).toMatchObject([{ id, total: 250, fromAccountName: "財布" }]);
   });
 
+  test("支出は指定がなければ簡易登録にし、品目まで分かっていれば印なしで登録できる", async () => {
+    const { db, sqlite, client } = await setup();
+    const wallet = insert(sqlite, "INSERT INTO accounts (name) VALUES ('財布')");
+    const create = async (extra: Record<string, unknown>) => {
+      const result = await client.callTool({
+        name: "create_transaction",
+        arguments: {
+          date: "2026-11-03",
+          mode: "payment",
+          aggregation: "always",
+          fromAccountId: wallet,
+          toAccountId: null,
+          placeName: null,
+          items: [{ categoryId: null, genreId: null, name: null, memo: null, amount: 250 }],
+          ...extra,
+        },
+      });
+      const { id } = v.parse(v.object({ id: v.number() }), jsonOf(result));
+      return getTransaction(db, id);
+    };
+
+    expect(await create({})).toMatchObject({ source: "mcp", isSimpleEntry: true });
+    expect(await create({ isSimpleEntry: false })).toMatchObject({
+      source: "mcp",
+      isSimpleEntry: false,
+    });
+    expect(
+      await create({ mode: "income", fromAccountId: null, toAccountId: wallet }),
+    ).toMatchObject({ source: "mcp", isSimpleEntry: false });
+  });
+
   test("種類の決まりに合わない登録は、理由をエラーの結果で返す", async () => {
     const { sqlite, client } = await setup();
     const wallet = insert(sqlite, "INSERT INTO accounts (name) VALUES ('財布')");

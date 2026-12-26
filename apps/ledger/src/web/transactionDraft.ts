@@ -12,7 +12,7 @@ import { categoryLabels, categoryValueOf, parseCategoryValue } from "./categoryV
  * - 口座は口座の ID、なければ空文字
  * - 品目の `category` は、カテゴリだけなら `c:カテゴリID`、内訳なら `g:カテゴリID:内訳ID`、なければ空文字
  * - `placeDetail` は、このフォームで新しい店舗を入れたときだけ持つ（文字列にはしない）
- * - `advanceAmount` と `reimbursements` は取引の編集だけで持つ。登録のフォームには立替の入力がない
+ * - `advanceAmount`・`reimbursements`・`isSimpleEntry` は取引の編集だけで持つ。登録のフォームには入力がない
  */
 export type TransactionDraft = {
   date: string;
@@ -26,6 +26,8 @@ export type TransactionDraft = {
   advanceAmount?: string;
   /** 収入に紐付ける支出 */
   reimbursements?: ReimbursementDraft[];
+  /** 簡易登録の印 */
+  isSimpleEntry?: boolean;
 };
 
 export type ReimbursementDraft = {
@@ -94,6 +96,7 @@ export const draftFromTransaction = (transaction: TransactionDetail): Transactio
     // 未入金の残りがある支出は、保存し直しても立替額を上書きしないようにする
     expectMore: payment.otherLinked + amount < payment.advanceAmount,
   })),
+  isSimpleEntry: transaction.isSimpleEntry,
 });
 
 /**
@@ -315,6 +318,7 @@ export const updateFromDraft = (
       items,
       ...(draft.advanceAmount !== undefined && { advanceAmount }),
       ...(draft.reimbursements !== undefined && { reimbursements }),
+      ...(draft.isSimpleEntry !== undefined && { isSimpleEntry: draft.isSimpleEntry }),
     },
   };
 };

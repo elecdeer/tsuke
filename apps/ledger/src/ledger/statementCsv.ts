@@ -276,6 +276,8 @@ export const registerStatementCsv = async (
             : sql`(SELECT ${places.id} FROM ${places} WHERE ${places.name} = ${placeName})`,
         source: "statement_csv",
         importBatchId: lastBatchId,
+        // 明細の金額だけで登録するので、支出は後からレシートなどで詳細を入れられるよう印を付ける
+        isSimpleEntry: row.mode === "payment",
       }),
       db.insert(transactionItems).values({
         transactionId: lastTransactionId,

@@ -152,6 +152,7 @@ const placeIdOf = (placeName: string | null): SQL | null =>
  * 参照する（batch はトランザクションで流れ、AUTOINCREMENT なので直前の取引の ID が最大になる）。
  * receiptImageKey には、先に保存したレシートの写真のキーを渡す。
  * AI が読み取った品目は、推測した内訳と確定した内訳を同じ batch で記録する（プロンプトの改善に使う）。
+ * 拡張機能の「明細から一括」での登録は利用先と金額しか分からないので、簡易登録にする。
  */
 export const createPayment = async (
   db: LedgerDb,
@@ -161,6 +162,7 @@ export const createPayment = async (
   const refs = await resolvePaymentRefs(db, input);
   if (!refs.ok) return refs;
 
+  const isFromStatement = input.aiRead?.source === "statement";
   const placeName = blankToNull(input.placeName);
   const lastTransactionId = sql`(SELECT MAX(${transactions.id}) FROM ${transactions})`;
   const insertTransaction = db
@@ -170,7 +172,8 @@ export const createPayment = async (
       mode: "payment",
       fromAccountId: input.fromAccountId,
       placeId: placeIdOf(placeName),
-      source: "manual",
+      source: isFromStatement ? "statement" : "manual",
+      isSimpleEntry: isFromStatement,
       receiptImageKey,
     })
     .returning({ id: transactions.id });
@@ -219,7 +222,7 @@ export type OverwritePaymentResult =
  * レシートの詳細を入れるのに使う。
  *
  * 日付・支払元・店舗・品目は入力で置き換える。取引の ID は変えないので、取り込み元（source）・取り込みの記録・
- * 立替とその紐付け・集計の扱い・お気に入りはそのまま残る。品目を入れ直すので立替の対象の印は外れ、
+ * 立替とその紐付け・集計の扱い・お気に入りはそのまま残る。詳細が入るので簡易登録の印は外す。品目を入れ直すので立替の対象の印は外れ、
  * 全品目が対象になる。そのとき立替額が品目の合計を超えるなら上書きしない。
  * receiptImageKey を渡したときだけ写真を差し替え、渡さなければ今の写真を残す。
  * 前の取引の推測の記録は、そのときの読み取りの記録として残し、新しい推測の記録を足す。
@@ -264,6 +267,7 @@ export const overwritePayment = async (
       date: input.date,
       fromAccountId: input.fromAccountId,
       placeId: placeIdOf(placeName),
+      isSimpleEntry: false,
       ...(receiptImageKey !== null && { receiptImageKey }),
     })
     .where(eq(transactions.id, id));
@@ -339,7 +343,8 @@ const shiftDate = (date: string, days: number): string => {
  * 日付が ±1 日で、品目の金額の合計が一致する取引を候補にする。品目の内訳や数は見ない
  * （レシートと明細で品目の分け方が違っても、同じ支払いを見つけられるようにする）。
  * 店舗名が入力されていれば、同じ店舗の取引に加えて店舗のない取引も候補にする。店舗のない取引は明細の取り込みなどで
- * 店舗が分からなかっただけかもしれないため。店舗名が空なら店舗では絞らない。
+ * 店舗が分からなかっただけかもしれないため。簡易登録の取引も、明細の表記から付けた店舗がレシートの店舗と
+ * 違うことがあるので、店舗によらず候補にする。店舗名が空なら店舗では絞らない。
  */
 export const findDuplicates = async (
   db: LedgerDb,
@@ -363,7 +368,11 @@ export const findDuplicates = async (
         between(transactions.date, shiftDate(input.date, -1), shiftDate(input.date, 1)),
         placeName === null
           ? undefined
-          : or(eq(places.name, placeName), isNull(transactions.placeId)),
+          : or(
+              eq(places.name, placeName),
+              isNull(transactions.placeId),
+              eq(transactions.isSimpleEntry, true),
+            ),
       ),
     )
     .groupBy(transactions.id)

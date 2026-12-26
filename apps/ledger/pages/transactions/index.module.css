@@ -96,6 +96,13 @@
           line-height: 1rem;
           color: var(--muted-foreground);
         }
+
+        > .simpleEntry {
+          margin-left: 0.5rem;
+          font-size: 0.75rem;
+          line-height: 1rem;
+          color: var(--muted-foreground);
+        }
       }
 
       > .details {
