@@ -11,6 +11,7 @@ COPY --chown=vp:vp package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY --chown=vp:vp apps/extension/package.json apps/extension/
 COPY --chown=vp:vp apps/ledger/package.json apps/ledger/
 COPY --chown=vp:vp packages/ui/package.json packages/ui/
+COPY --chown=vp:vp tools/storybook-preview/package.json tools/storybook-preview/
 
 RUN CI=true vp install --frozen-lockfile
 

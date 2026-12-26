@@ -69,6 +69,13 @@ sqlite3 "$(ls /tmp/ledger-sample/v3/d1/miniflare-D1DatabaseObject/*.sqlite | gre
 
 - 開発サーバーが新しい依存を見つけて最適化し直すと、React が 2 つ読み込まれて `Invalid hook call` で画面が出なくなることがある。開発サーバーを起動し直すと直る
 
+### PR ごとの Storybook
+
+PR を作ると、拡張機能と `@tsuke/ui` の Storybook を Worker `tsuke-storybook` の [Worker Previews](https://developers.cloudflare.com/workers/previews/) に置き、URL を PR にコメントする（`.github/workflows/storybook-preview.yml`・`tools/storybook-preview`）。PR を閉じると消える。フォークからの PR では動かない。
+
+- リポジトリのシークレットに `CLOUDFLARE_API_TOKEN`（権限は Workers Scripts の編集だけ）と `CLOUDFLARE_ACCOUNT_ID` を登録する。未登録の間は公開を飛ばす
+- Worker は最初の PR で作られる。URL は既定で誰でも開けるので、Cloudflare のダッシュボードで `tsuke-storybook` の Access タブを開き、「Previews only」で保護する
+
 ### デプロイ
 
 `main` に push すると、Worker `tsuke` に接続した Workers Builds が `pnpm -F ledger exec void deploy --platform cloudflare` でデプロイする（Workers Builds のプレビューは無効にしている）。
