@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:site": "pnpm -F extension exec wxt prepare && pnpm -F extension -F @tsuke/ui run build-storybook && pnpm run assemble",
     "assemble": "rm -rf dist && cp -R site dist && cp -R ../../apps/extension/storybook-static dist/extension && cp -R ../../packages/ui/storybook-static dist/ui && cp dist/extension/mockServiceWorker.js dist/"
   },
   "devDependencies": {

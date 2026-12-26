@@ -71,10 +71,22 @@ sqlite3 "$(ls /tmp/ledger-sample/v3/d1/miniflare-D1DatabaseObject/*.sqlite | gre
 
 ### PR ごとの Storybook
 
-PR を作ると、拡張機能と `@tsuke/ui` の Storybook を Worker `tsuke-storybook` の [Worker Previews](https://developers.cloudflare.com/workers/previews/) に置き、URL を PR にコメントする（`.github/workflows/storybook-preview.yml`・`tools/storybook-preview`）。PR を閉じると消える。フォークからの PR では動かない。
+ブランチに push すると、Worker `tsuke-storybook` に接続した Workers Builds が拡張機能と `@tsuke/ui` の Storybook をビルドし、[Worker Previews](https://developers.cloudflare.com/workers/previews/) に置く。PR には Cloudflare が URL をコメントする。設定は `tools/storybook-preview` にある。
 
-- リポジトリのシークレットに `CLOUDFLARE_API_TOKEN`（権限は Workers Scripts の編集だけ）と `CLOUDFLARE_ACCOUNT_ID` を登録する。未登録の間は公開を飛ばす
-- Worker は最初の PR で作られる。URL は既定で誰でも開けるので、Cloudflare のダッシュボードで `tsuke-storybook` の Access タブを開き、「Previews only」で保護する
+Workers Builds の設定は次のとおり。トークンは Cloudflare 側で管理されるので、GitHub のシークレットには何も登録しない。
+
+| 項目               | 値                        |
+| ------------------ | ------------------------- |
+| Worker の名前      | `tsuke-storybook`         |
+| 本番ブランチ       | `main`                    |
+| ルートディレクトリ | `tools/storybook-preview` |
+| ビルドコマンド     | `pnpm run build:site`     |
+| デプロイコマンド   | `npx wrangler deploy`     |
+| Preview のコマンド | `npx wrangler preview`    |
+
+- `main` のビルドもデプロイされるが、`workers_dev` を無効にしているので URL は付かない
+- Preview の URL は既定で誰でも開けるので、`tsuke-storybook` の Access タブで「Previews only」を保護する
+- MSW の Service Worker はサイトの直下から読まれるので、`assemble` で直下にも置いている
 
 ### デプロイ
 
