@@ -102,6 +102,7 @@ describe("getTransaction", () => {
       fromAccountId: m.wallet,
       toAccountId: null,
       placeName: "スーパー",
+      url: null,
       hasReceiptImage: false,
       advanceAmount: 0,
       linkedIncomes: [],
@@ -220,6 +221,7 @@ describe("createTransaction", () => {
       fromAccountId: m.bank,
       toAccountId: null,
       placeName: "スーパー",
+      url: null,
       hasReceiptImage: false,
       advanceAmount: 0,
       linkedIncomes: [],
@@ -507,6 +509,7 @@ describe("updateTransaction", () => {
       fromAccountId: m.bank,
       toAccountId: null,
       placeName: null,
+      url: null,
       hasReceiptImage: false,
       advanceAmount: 0,
       linkedIncomes: [],
@@ -546,6 +549,20 @@ describe("updateTransaction", () => {
       isSimpleEntry: false,
       source: "statement_csv",
     });
+  });
+
+  test("URL は指定したときだけ変え、null で消す", async () => {
+    const { db, sqlite } = createTestLedgerDb();
+    const m = seedMasters(sqlite);
+    const id = insertPayment(sqlite, m);
+    const url = "https://shop.example.com/order/1";
+
+    await updateTransaction(db, id, paymentUpdate(m, { url }));
+    await updateTransaction(db, id, paymentUpdate(m));
+    expect(await getTransaction(db, id)).toMatchObject({ url });
+
+    await updateTransaction(db, id, paymentUpdate(m, { url: null }));
+    expect(await getTransaction(db, id)).toMatchObject({ url: null });
   });
 
   test("新しい店舗名なら店舗を作って紐付ける", async () => {

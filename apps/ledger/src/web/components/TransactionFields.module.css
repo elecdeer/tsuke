@@ -159,6 +159,18 @@
   @container (width >= 28rem) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  /* URL は長いので、2 列に並べるときも幅いっぱいに出す */
+  > .urlField {
+    grid-column: 1 / -1;
+  }
+}
+
+.UrlInput {
+  display: flex;
+  gap: 0.125rem;
+  align-items: center;
+  min-width: 0;
 }
 
 .Total {

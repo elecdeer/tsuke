@@ -123,6 +123,7 @@ export const importBatches = sqliteTable("import_batches", {
  *
  * source は最初に登録した経路で、後から変えない。statement は拡張機能の「明細から一括」、mcp は MCP サーバー（AI エージェント）。
  * is_simple_entry は「簡易登録」の印。明細などから金額だけで登録し、品目などの詳細が入っていない支出に付ける。
+ * url は通販の注文ページなど、取引の元になったページ。画面でリンクとして開くので http と https に限る（検証は `TransactionUrlSchema`）。
  */
 export const transactions = sqliteTable(
   "transactions",
@@ -150,6 +151,7 @@ export const transactions = sqliteTable(
     advanceAmount: integer("advance_amount").notNull().default(0),
     isFavorite: integer("is_favorite", { mode: "boolean" }).notNull().default(false),
     isSimpleEntry: integer("is_simple_entry", { mode: "boolean" }).notNull().default(false),
+    url: text("url"),
     ...timestamps(),
   },
   (t) => [index("transactions_date_idx").on(t.date), index("transactions_place_idx").on(t.placeId)],

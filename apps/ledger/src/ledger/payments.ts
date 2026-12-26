@@ -13,6 +13,7 @@ import { chunkInsertRows, type LedgerDb } from "../db.ts";
 import { PlaceDetailSchema, placeDetailColumns } from "./placeDetail.ts";
 import { PlacePhoneSchema } from "./placePhone.ts";
 import { rememberPlacePhone, upsertPlaceByName } from "./places.ts";
+import { TransactionUrlSchema } from "./transactionUrl.ts";
 
 const TextSchema = v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(200)));
 
@@ -43,6 +44,8 @@ export const PaymentInputSchema = v.object({
   placeDetail: v.optional(v.nullable(PlaceDetailSchema)),
   /** レシートから読み取った店舗の電話番号 */
   placePhone: v.optional(v.nullable(PlacePhoneSchema)),
+  /** 注文ページなど、支払いを読み取ったページの URL */
+  url: v.optional(TransactionUrlSchema),
   items: v.pipe(
     v.array(
       v.object({
@@ -174,6 +177,7 @@ export const createPayment = async (
       placeId: placeIdOf(placeName),
       source: isFromStatement ? "statement" : "manual",
       isSimpleEntry: isFromStatement,
+      url: input.url ?? null,
       receiptImageKey,
     })
     .returning({ id: transactions.id });
@@ -224,7 +228,7 @@ export type OverwritePaymentResult =
  * 日付・支払元・店舗・品目は入力で置き換える。取引の ID は変えないので、取り込み元（source）・取り込みの記録・
  * 立替とその紐付け・集計の扱い・お気に入りはそのまま残る。詳細が入るので簡易登録の印は外す。品目を入れ直すので立替の対象の印は外れ、
  * 全品目が対象になる。そのとき立替額が品目の合計を超えるなら上書きしない。
- * receiptImageKey を渡したときだけ写真を差し替え、渡さなければ今の写真を残す。
+ * receiptImageKey を渡したときだけ写真を差し替え、渡さなければ今の写真を残す。URL も入力にあるときだけ置き換える。
  * 前の取引の推測の記録は、そのときの読み取りの記録として残し、新しい推測の記録を足す。
  */
 export const overwritePayment = async (
@@ -268,6 +272,7 @@ export const overwritePayment = async (
       fromAccountId: input.fromAccountId,
       placeId: placeIdOf(placeName),
       isSimpleEntry: false,
+      ...(input.url !== undefined && { url: input.url }),
       ...(receiptImageKey !== null && { receiptImageKey }),
     })
     .where(eq(transactions.id, id));

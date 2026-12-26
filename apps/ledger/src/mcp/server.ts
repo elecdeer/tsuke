@@ -116,6 +116,7 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
         "個人の家計簿（台帳）を読み書きする。金額は円の整数。日付は日本時間の YYYY-MM-DD。",
         "取引の種類は payment（支出）・income（収入）・transfer（振替）・adjustment（残高調整）。",
         "取引を登録・編集する前に list_accounts と list_categories で口座・カテゴリ・内訳の ID を確かめる。",
+        "url は通販の注文ページなど、取引の元になったページの URL。http か https だけを受け付ける。",
         "簡易登録（isSimpleEntry）は、明細などから金額だけで登録し、品目などの詳細が入っていない支出の印。",
         "アーカイブ済み（archived: true）の口座・カテゴリ・内訳は新しい取引に使わない。",
       ].join("\n"),
@@ -165,7 +166,7 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
     {
       title: "取引の一覧",
       description:
-        "期間（月か年）の取引を日付の新しい順に、品目・合計・口座名・店舗名と一緒に返す。種類・口座・カテゴリ・内訳・店舗・チェーン・立替・簡易登録で絞り込める。",
+        "期間（月か年）の取引を日付の新しい順に、品目・合計・口座名・店舗名・URL と一緒に返す。種類・口座・カテゴリ・内訳・店舗・チェーン・立替・簡易登録で絞り込める。",
       inputSchema: toolSchema(
         v.object({
           period: PeriodSchema,
@@ -198,7 +199,7 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
     {
       title: "取引の詳細",
       description:
-        "取引を品目・立替額・紐付いた収入や支出と一緒に返す。update_transaction に渡す値の元にする。",
+        "取引を品目・URL・立替額・紐付いた収入や支出と一緒に返す。update_transaction に渡す値の元にする。",
       inputSchema: toolSchema(v.object({ id: IdSchema })),
       annotations: READ_ONLY,
     },
@@ -260,6 +261,7 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
         "振替は別々の支払元と入金先、残高調整は支払元か入金先の片方を指定する。振替と残高調整は店舗・カテゴリなし。",
         "aggregation は集計に含めるか（always: 含める、never: 含めない、yearly_only: 年の集計だけ）。ふつうは always。",
         "placeName に知らない店舗名を渡すと店舗を作る。",
+        "注文ページなどの URL が分かっていれば url に渡す。",
         "支出の isSimpleEntry（簡易登録）は省くと true になる。レシートなどで品目まで分かっているときは false を渡す。",
       ].join(""),
       inputSchema: toolSchema(TransactionCreateSchema),
@@ -280,7 +282,7 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
     {
       title: "取引の編集",
       description:
-        "取引の内容を置き換える。種類（mode）は変えられない。品目は全件を渡す。advanceAmount（立替額）と reimbursements（収入に紐付ける支出）は省くと今の値のままにする。isSimpleEntry（簡易登録）も省くと変わらないので、品目などの詳細が揃ったときだけ false を渡す。",
+        "取引の内容を置き換える。種類（mode）は変えられない。品目は全件を渡す。url・advanceAmount（立替額）・reimbursements（収入に紐付ける支出）は省くと今の値のままにする。url は null を渡すと消す。isSimpleEntry（簡易登録）も省くと変わらないので、品目などの詳細が揃ったときだけ false を渡す。",
       inputSchema: toolSchema(v.object({ id: IdSchema, ...TransactionUpdateSchema.entries })),
       annotations: { ...WRITE, idempotentHint: true },
     },

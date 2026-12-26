@@ -143,6 +143,43 @@ describe("取引の tool", () => {
     expect(jsonOf(listed)).toMatchObject([{ id, total: 250, fromAccountName: "財布" }]);
   });
 
+  test("URL を登録・編集・参照でき、http と https のほかは受け付けない", async () => {
+    const { db, sqlite, client } = await setup();
+    const wallet = insert(sqlite, "INSERT INTO accounts (name) VALUES ('財布')");
+    const input = {
+      date: "2026-11-03",
+      aggregation: "always",
+      fromAccountId: wallet,
+      toAccountId: null,
+      placeName: null,
+      items: [{ categoryId: null, genreId: null, name: null, memo: null, amount: 250 }],
+    };
+    const url = "https://shop.example.com/order/1";
+
+    const created = await client.callTool({
+      name: "create_transaction",
+      arguments: { ...input, mode: "payment", url },
+    });
+    const { id } = v.parse(v.object({ id: v.number() }), jsonOf(created));
+    expect(
+      jsonOf(
+        await client.callTool({ name: "list_transactions", arguments: { period: "2026-11" } }),
+      ),
+    ).toMatchObject([{ id, url }]);
+
+    const rejected = await client.callTool({
+      name: "update_transaction",
+      arguments: { ...input, id, url: "javascript:alert(1)" },
+    });
+    expect(rejected.isError).toBe(true);
+    expect(await getTransaction(db, id)).toMatchObject({ url });
+
+    await client.callTool({ name: "update_transaction", arguments: { ...input, id, url: null } });
+    expect(
+      jsonOf(await client.callTool({ name: "get_transaction", arguments: { id } })),
+    ).toMatchObject({ url: null });
+  });
+
   test("支出は指定がなければ簡易登録にし、品目まで分かっていれば印なしで登録できる", async () => {
     const { db, sqlite, client } = await setup();
     const wallet = insert(sqlite, "INSERT INTO accounts (name) VALUES ('財布')");
