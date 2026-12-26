@@ -23,6 +23,7 @@ import {
   type ReimbursementInput,
 } from "./reimbursements.ts";
 import type { Aggregation, TransactionMode } from "./transactions.ts";
+import { TransactionUrlSchema } from "./transactionUrl.ts";
 import { itemCategoryId, itemGenreJoin, storedCategoryId } from "./itemCategory.ts";
 
 /** 取引を最初に登録した経路 */
@@ -39,6 +40,8 @@ export type TransactionDetail = {
   fromAccountId: number | null;
   toAccountId: number | null;
   placeName: string | null;
+  /** 注文ページなど、取引の元になったページの URL */
+  url: string | null;
   /** レシートの写真を保存しているか。キーは画面に要らないので渡さない */
   hasReceiptImage: boolean;
   /** 支出のうち立替の額 */
@@ -75,6 +78,7 @@ export const getTransaction = async (
       fromAccountId: transactions.fromAccountId,
       toAccountId: transactions.toAccountId,
       placeName: places.name,
+      url: transactions.url,
       receiptImageKey: transactions.receiptImageKey,
       advanceAmount: transactions.advanceAmount,
     })
@@ -116,7 +120,7 @@ const IdSchema = v.nullable(v.pipe(v.number(), v.integer()));
 /**
  * 取引の編集の入力。種類は変えられないので持たない。
  *
- * advanceAmount・reimbursements・isSimpleEntry は省くと今の値のままにする。
+ * url・advanceAmount・reimbursements・isSimpleEntry は省くと今の値のままにする。
  */
 export const TransactionUpdateSchema = v.object({
   date: v.pipe(v.string(), v.isoDate()),
@@ -139,6 +143,8 @@ export const TransactionUpdateSchema = v.object({
     v.minLength(1),
     v.maxLength(100),
   ),
+  /** 注文ページなど、取引の元になったページの URL。null か空文字で消す */
+  url: v.optional(TransactionUrlSchema),
   /** 簡易登録（金額だけで登録し、詳細が入っていない支出）か */
   isSimpleEntry: v.optional(v.boolean()),
   /** 支出のうち立替の額 */
@@ -367,6 +373,7 @@ export const createTransaction = async (
       toAccountId: input.toAccountId,
       placeId: placeIdOf(placeName),
       source,
+      url: input.url ?? null,
       isSimpleEntry: input.isSimpleEntry ?? false,
     })
     .returning({ id: transactions.id });
@@ -455,6 +462,7 @@ export const updateTransaction = async (
       // 紐付いた収入は立替の入金なので、収入の集計に数えて二重に計上しないようにする
       aggregation: plan.links.length > 0 ? "never" : input.aggregation,
       advanceAmount,
+      ...(input.url !== undefined && { url: input.url }),
       ...(input.isSimpleEntry !== undefined && { isSimpleEntry: input.isSimpleEntry }),
       fromAccountId: input.fromAccountId,
       toAccountId: input.toAccountId,

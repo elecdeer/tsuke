@@ -6,6 +6,7 @@ import { SelectTriggerText, selectTriggerStyleProps } from "@tsuke/ui/components
 import { AccountCombobox } from "../../../components/AccountCombobox.tsx";
 import { CategoryCombobox, type CategorySelection } from "../../../components/CategoryCombobox.tsx";
 import { DateInput } from "@tsuke/ui/patterns/DateInput";
+import { Input } from "@tsuke/ui/components/input";
 import { ErrorMessage } from "@tsuke/ui/patterns/ErrorMessage";
 import { FormField } from "@tsuke/ui/patterns/FormField";
 import { TotalAmount } from "@tsuke/ui/patterns/TotalAmount";
@@ -18,6 +19,7 @@ import { cn } from "@tsuke/ui/lib/utils";
 import { useMutation } from "../../../lib/useMutation.ts";
 import { accountGuessNote, type AccountGuess } from "../../../lib/accountGuessNote.ts";
 import { collectPageContent, findCategorySelectionByGenreId } from "../../../lib/extraction.ts";
+import { isWebUrl, urlToRecord } from "../../../lib/pageUrl.ts";
 import { createServerClient, withErrorMessage } from "../../../lib/serverClient";
 import { categoriesQuery, placesQuery } from "../../../queries.ts";
 import styles from "./MainScreen.module.css";
@@ -134,10 +136,13 @@ export default function MainScreen({ serverUrl }: Props) {
   const toastManager = useToastManager();
   const itemsHeadingId = useId();
   const dateId = useId();
+  const urlId = useId();
   const [items, setItems] = useState<Item[]>([newItem()]);
   const [date, setDate] = useState(localDateString);
   const [accountId, setAccountId] = useState<number | null>(null);
   const [placeName, setPlaceName] = useState<string | null>(null);
+  const [url, setUrl] = useState("");
+  const [urlError, setUrlError] = useState<string | null>(null);
   const [duplicateState, setDuplicateState] = useState<DuplicateState>("unchecked");
   const [duplicates, setDuplicates] = useState<DuplicateInfo[]>([]);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -177,6 +182,14 @@ export default function MainScreen({ serverUrl }: Props) {
   // 自動入力で口座を選んだ根拠。推測で選んだ口座に注記を出すのに使う
   const [accountGuess, setAccountGuess] = useState<AccountGuess | null>(null);
 
+  // 自動入力で URL を入れたページ。同じページの読み直しで、直した URL や消した URL を元に戻さないために持つ
+  const [filledPageUrl, setFilledPageUrl] = useState<string | null>(null);
+
+  const changeUrl = (next: string) => {
+    setUrl(next);
+    setUrlError(null);
+  };
+
   const extractMutation = useMutation({
     mutationFn: async (quality: "fast" | "accurate") => {
       const pageContent = await collectPageContent();
@@ -190,10 +203,14 @@ export default function MainScreen({ serverUrl }: Props) {
         ),
         withErrorMessage("カテゴリの取得", categoriesQuery.prefetch(serverUrl)),
       ]);
-      return { extracted, categories };
+      return { extracted, categories, pageUrl: pageContent.url };
     },
-    onSuccess: ({ extracted, categories }) => {
+    onSuccess: ({ extracted, categories, pageUrl }) => {
       setAutofilled(true);
+      if (pageUrl !== filledPageUrl) {
+        changeUrl(urlToRecord(pageUrl));
+        setFilledPageUrl(pageUrl);
+      }
       setReadModel(extracted.model);
       setReadTotal(extracted.total);
       setAccountGuess({
@@ -241,6 +258,7 @@ export default function MainScreen({ serverUrl }: Props) {
             date,
             fromAccountId: accountId,
             placeName,
+            url: url.trim() || null,
             items: paymentItems,
             ...(readModel !== null && { aiRead: { source: "page" as const, model: readModel } }),
           },
@@ -256,6 +274,8 @@ export default function MainScreen({ serverUrl }: Props) {
       setDate(localDateString());
       setAccountId(null);
       setPlaceName(null);
+      changeUrl("");
+      setFilledPageUrl(null);
       setDuplicateState("unchecked");
       setDuplicates([]);
       toastManager.add({ description: "登録しました" });
@@ -267,6 +287,10 @@ export default function MainScreen({ serverUrl }: Props) {
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!items.every(isItemReady)) return;
+    if (url.trim() !== "" && !isWebUrl(url.trim())) {
+      setUrlError("http:// か https:// で始まる 2000 文字以内の URL を入れてください");
+      return;
+    }
 
     if (duplicateState === "warned") {
       mutation.mutate();
@@ -357,6 +381,19 @@ export default function MainScreen({ serverUrl }: Props) {
           note={accountGuess === null ? null : accountGuessNote(accountGuess, accountId)}
         />
         <StoreCombobox serverUrl={serverUrl} value={placeName} onChange={setPlaceName} />
+        <FormField label="URL" htmlFor={urlId}>
+          <Input
+            id={urlId}
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="なし"
+            value={url}
+            aria-invalid={urlError !== null || undefined}
+            onChange={(event) => changeUrl(event.target.value)}
+          />
+          {urlError !== null && <ErrorMessage message={urlError} />}
+        </FormField>
       </div>
 
       <section aria-labelledby={itemsHeadingId} className={styles.Items}>

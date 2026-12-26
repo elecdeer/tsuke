@@ -366,6 +366,16 @@ describe("createPayment", () => {
     ).toEqual([{ name: "スーパー" }, { name: "薬局" }]);
   });
 
+  test("ページの URL を残し、なければ null にする", async () => {
+    await createPayment(db, payment({ url: "https://shop.example.com/order/1" }));
+    await createPayment(db, payment());
+
+    expect(sqlite.prepare("SELECT url FROM transactions ORDER BY id").all()).toEqual([
+      { url: "https://shop.example.com/order/1" },
+      { url: null },
+    ]);
+  });
+
   test("店舗・口座なしでも登録でき、空の品目名やメモは null にする", async () => {
     const result = await createPayment(
       db,
@@ -526,6 +536,18 @@ describe("overwritePayment", () => {
     expect(
       sqlite.prepare("SELECT receipt_image_key AS k FROM transactions WHERE id = ?").get(id),
     ).toEqual({ k: "receipts/new.jpeg" });
+  });
+
+  test("URL は入力にあるときだけ置き換える", async () => {
+    const created = await createPayment(db, payment({ url: "https://shop.example.com/order/1" }));
+    const id = created.ok ? created.id : 0;
+    const urlOf = () => sqlite.prepare("SELECT url FROM transactions WHERE id = ?").get(id);
+
+    await overwritePayment(db, id, payment());
+    expect(urlOf()).toEqual({ url: "https://shop.example.com/order/1" });
+
+    await overwritePayment(db, id, payment({ url: "https://shop.example.com/order/2" }));
+    expect(urlOf()).toEqual({ url: "https://shop.example.com/order/2" });
   });
 
   test("前の推測の記録は残し、新しい推測の記録を足す", async () => {

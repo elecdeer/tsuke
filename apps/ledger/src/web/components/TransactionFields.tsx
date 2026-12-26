@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   Ellipsis,
+  ExternalLink,
   ListChecks,
   MessageSquarePlus,
   MessageSquareText,
@@ -20,7 +21,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Button } from "@tsuke/ui/components/button";
+import { Button, buttonStyleProps } from "@tsuke/ui/components/button";
 import { Checkbox } from "@tsuke/ui/components/checkbox";
 import {
   Combobox,
@@ -62,6 +63,7 @@ import {
 import { Textarea } from "@tsuke/ui/components/textarea";
 import type { CategoryWithGenres } from "@/ledger/masters";
 import type { TransactionMode } from "@/ledger/transactions";
+import { isTransactionUrl } from "@/ledger/transactionUrl";
 import { categoryLabels, categoryValueOf } from "@/web/categoryValue";
 import { CategoryOptions } from "@/web/components/CategoryOptions";
 import { PlaceCandidates } from "@/web/components/PlaceCandidates";
@@ -233,6 +235,49 @@ export const PlaceInput = ({
           warn={warnNewPlace}
           onChange={onChange}
         />
+      )}
+    </div>
+  );
+};
+
+/**
+ * 注文ページなどの URL の入力欄。開ける URL が入っていれば、別のタブで開くリンクを欄の右に出す。
+ *
+ * リンクにする前に必ず確かめる。入力の途中の値や、`javascript:` のような URL をリンクにしないため。
+ */
+const UrlInput = ({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+}) => {
+  const url = value.trim();
+  return (
+    <div className={styles.UrlInput}>
+      <Input
+        id={id}
+        inputMode="url"
+        autoCapitalize="none"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="なし"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {isTransactionUrl(url) && (
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="URL を開く"
+          title={url}
+          {...buttonStyleProps({ variant: "ghost", size: "icon-sm" })}
+        >
+          <ExternalLink />
+        </a>
       )}
     </div>
   );
@@ -849,7 +894,7 @@ const AccountFields = ({
 };
 
 /**
- * 取引の入力欄ひとそろい（日付・集計の設定・口座・店舗と品目）。編集と手入力の登録で使う。
+ * 取引の入力欄ひとそろい（日付・集計の設定・口座・店舗・URL と品目）。編集と手入力の登録で使う。
  */
 export const TransactionDraftFields = ({
   mode,
@@ -881,7 +926,7 @@ export const TransactionDraftFields = ({
   update: (patch: Partial<TransactionDraft>) => void;
   onItemsChange: (items: ItemDraft[]) => void;
 }) => {
-  const ids = { date: useId(), place: useId(), aggregation: useId() };
+  const ids = { date: useId(), place: useId(), aggregation: useId(), url: useId() };
   return (
     <>
       <Section label={heading}>
@@ -939,6 +984,9 @@ export const TransactionDraftFields = ({
               />
             </FormField>
           )}
+          <FormField label="URL" htmlFor={ids.url} className={styles.urlField}>
+            <UrlInput id={ids.url} value={draft.url ?? ""} onChange={(url) => update({ url })} />
+          </FormField>
         </div>
       </Section>
 

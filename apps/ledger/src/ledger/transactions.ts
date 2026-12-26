@@ -47,6 +47,8 @@ export type TransactionListItem = {
   toAccountName: string | null;
   placeId: number | null;
   placeName: string | null;
+  /** 注文ページなど、取引の元になったページの URL */
+  url: string | null;
   /** 並び順 */
   items: {
     name: string | null;
@@ -134,6 +136,7 @@ export const listTransactions = async (
       toAccountName: toAccounts.name,
       placeId: transactions.placeId,
       placeName: places.name,
+      url: transactions.url,
       advanceAmount: transactions.advanceAmount,
       linkedAmount: linkedAmountSql,
       itemName: transactionItems.name,
@@ -169,6 +172,7 @@ export const listTransactions = async (
       toAccountName: row.toAccountName,
       placeId: row.placeId,
       placeName: row.placeName,
+      url: row.url,
       items: [],
       total: 0,
       advanceAmount: row.advanceAmount,

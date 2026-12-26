@@ -607,6 +607,59 @@ describe("MainScreen", () => {
     });
   });
 
+  test("自動入力で開いているページの URL を入れ、登録で送る", async ({ worker }) => {
+    const postHandler = vi.fn<(body: PaymentBody) => void>();
+    worker.use(...commonHandlers, extractPaymentHandler("スーパーA"), recordPayment(postHandler));
+
+    await render(<Default.Component />);
+
+    await page.getByRole("button", { name: "このページから自動入力" }).click();
+    const urlInput = page.getByRole("textbox", { name: "URL" });
+    await expect.element(urlInput).toHaveValue("https://shop.example.com/order/1");
+    await page.getByRole("button", { name: "登録" }).click();
+
+    await vi.waitFor(() => {
+      expect(postHandler).toHaveBeenCalledWith(
+        expect.objectContaining({ url: "https://shop.example.com/order/1" }),
+      );
+    });
+    // 次の取引に前のページの URL を残さない
+    await expect.element(urlInput).toHaveValue("");
+  });
+
+  test("自動入力で入った URL を消したら、同じページを読み直しても戻さない", async ({ worker }) => {
+    const postHandler = vi.fn<(body: PaymentBody) => void>();
+    worker.use(...commonHandlers, extractPaymentHandler("スーパーA"), recordPayment(postHandler));
+
+    await render(<Default.Component />);
+
+    await page.getByRole("button", { name: "このページから自動入力" }).click();
+    const urlInput = page.getByRole("textbox", { name: "URL" });
+    await expect.element(urlInput).toHaveValue("https://shop.example.com/order/1");
+    await urlInput.fill("");
+    await page.getByRole("button", { name: "もう一度読み取る" }).click();
+    await expect.element(page.getByRole("button", { name: "もう一度読み取る" })).toBeEnabled();
+    await page.getByRole("button", { name: "登録" }).click();
+
+    await vi.waitFor(() => {
+      expect(postHandler).toHaveBeenCalledWith(expect.objectContaining({ url: null }));
+    });
+  });
+
+  test("http と https のほかの URL では登録せず、理由を出す", async ({ worker }) => {
+    const postHandler = vi.fn<(body: PaymentBody) => void>();
+    worker.use(...commonHandlers, recordPayment(postHandler));
+
+    await render(<Default.Component />);
+
+    await fillMinimumForm();
+    await page.getByRole("textbox", { name: "URL" }).fill("javascript:alert(1)");
+    await page.getByRole("button", { name: "登録" }).click();
+
+    await expect.element(page.getByRole("alert")).toMatchTextContent("https://");
+    expect(postHandler).not.toHaveBeenCalled();
+  });
+
   test("自動入力の店舗が一覧になくても、その店舗名で登録する", async ({ worker }) => {
     const postHandler = vi.fn<(body: PaymentBody) => void>();
     worker.use(...commonHandlers, extractPaymentHandler("初めての店"), recordPayment(postHandler));

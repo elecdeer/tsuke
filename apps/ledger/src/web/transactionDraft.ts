@@ -4,6 +4,7 @@ import type { ReimbursablePayment } from "../ledger/reimbursements.ts";
 import type { TransactionDetail, TransactionUpdate } from "../ledger/transactionEdit.ts";
 import type { TransactionTemplate } from "../ledger/transactionTemplates.ts";
 import type { TransactionMode } from "../ledger/transactions.ts";
+import { isTransactionUrl, TRANSACTION_URL_ERROR } from "../ledger/transactionUrl.ts";
 import { categoryLabels, categoryValueOf, parseCategoryValue } from "./categoryValue.ts";
 
 /**
@@ -12,6 +13,7 @@ import { categoryLabels, categoryValueOf, parseCategoryValue } from "./categoryV
  * - 口座は口座の ID、なければ空文字
  * - 品目の `category` は、カテゴリだけなら `c:カテゴリID`、内訳なら `g:カテゴリID:内訳ID`、なければ空文字
  * - `placeDetail` は、このフォームで新しい店舗を入れたときだけ持つ（文字列にはしない）
+ * - `url` は取引の編集と手入力の登録で持つ。レシートの登録には入力がない
  * - `advanceAmount`・`reimbursements`・`isSimpleEntry` は取引の編集だけで持つ。登録のフォームには入力がない
  */
 export type TransactionDraft = {
@@ -22,6 +24,8 @@ export type TransactionDraft = {
   placeName: string;
   placeDetail: PlaceDetail | null;
   items: ItemDraft[];
+  /** 注文ページなど、取引の元になったページの URL */
+  url?: string;
   /** 支出のうち立替の額。空なら 0 */
   advanceAmount?: string;
   /** 収入に紐付ける支出 */
@@ -89,6 +93,7 @@ export const draftFromTransaction = (transaction: TransactionDetail): Transactio
     amount: String(item.amount),
     isAdvanceTarget: item.isAdvanceTarget,
   })),
+  url: transaction.url ?? "",
   advanceAmount: transaction.advanceAmount === 0 ? "" : String(transaction.advanceAmount),
   reimbursements: transaction.linkedPayments.map(({ amount, ...payment }) => ({
     payment,
@@ -102,7 +107,7 @@ export const draftFromTransaction = (transaction: TransactionDetail): Transactio
 /**
  * よく使う取引から、手入力の登録の値を作る。日付は今日にする。
  *
- * 立替と紐付けはその取引だけの事情なので写さない。アーカイブした口座・カテゴリ・店舗は今の選択肢にないので、空にする
+ * 立替と紐付け、URL はその取引だけのものなので写さない。アーカイブした口座・カテゴリ・店舗は今の選択肢にないので、空にする
  * （店舗の名前をそのまま送ると、アーカイブした店舗が元に戻ってしまう）。
  */
 export const draftFromTemplate = (
@@ -293,6 +298,11 @@ export const updateFromDraft = (
     return { ok: false, error: "立替額を 0 以上の整数で入れてください" };
   }
 
+  const url = draft.url?.trim();
+  if (url !== undefined && url !== "" && !isTransactionUrl(url)) {
+    return { ok: false, error: TRANSACTION_URL_ERROR };
+  }
+
   const reimbursements: NonNullable<TransactionUpdate["reimbursements"]> = [];
   for (const reimbursement of draft.reimbursements ?? []) {
     const amount = parseAmount(reimbursement.amount, POSITIVE_AMOUNT_PATTERN);
@@ -316,6 +326,7 @@ export const updateFromDraft = (
       placeName: draft.placeName,
       placeDetail: draft.placeDetail,
       items,
+      ...(url !== undefined && { url: url === "" ? null : url }),
       ...(draft.advanceAmount !== undefined && { advanceAmount }),
       ...(draft.reimbursements !== undefined && { reimbursements }),
       ...(draft.isSimpleEntry !== undefined && { isSimpleEntry: draft.isSimpleEntry }),

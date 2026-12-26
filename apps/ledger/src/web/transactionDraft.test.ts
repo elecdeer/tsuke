@@ -151,6 +151,7 @@ describe("draftFromTransaction", () => {
         fromAccountId: 3,
         toAccountId: null,
         placeName: null,
+        url: "https://shop.example.com/order/1",
         hasReceiptImage: false,
         advanceAmount: 0,
         linkedIncomes: [],
@@ -183,6 +184,7 @@ describe("draftFromTransaction", () => {
           isAdvanceTarget: true,
         },
       ],
+      url: "https://shop.example.com/order/1",
       advanceAmount: "",
       reimbursements: [],
       isSimpleEntry: true,
@@ -274,6 +276,7 @@ describe("draftForMode", () => {
       fromAccountId: null,
       toAccountId: 3,
       placeName: null,
+      url: null,
       hasReceiptImage: false,
       advanceAmount: 0,
       linkedIncomes: [],
@@ -348,6 +351,19 @@ describe("updateFromDraft", () => {
         ],
       },
     });
+  });
+
+  test("URL は欄のあるフォームだけが入力に入れ、空なら消す", () => {
+    expect(updateFromDraft(draft)).not.toHaveProperty("input.url");
+    expect(updateFromDraft({ ...draft, url: " " })).toHaveProperty("input.url", null);
+    expect(updateFromDraft({ ...draft, url: " https://example.com/1 " })).toHaveProperty(
+      "input.url",
+      "https://example.com/1",
+    );
+  });
+
+  test("http と https のほかの URL は理由を返す", () => {
+    expect(updateFromDraft({ ...draft, url: "javascript:alert(1)" }).ok).toBe(false);
   });
 
   test("簡易登録の印は、編集のフォームが持つときだけ入力に入れる", () => {
