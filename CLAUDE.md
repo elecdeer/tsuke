@@ -35,3 +35,7 @@ release. Add a tool name to select part of the graph. For example, run
 ## Pull Requests
 
 Create pull requests directly with `gh pr create`, without asking for confirmation. Do not use the browser flow (`--web`), even when a skill such as `create-github-pr` says to. Push the branch first if it is not on the remote or is behind the local branch.
+
+## Japanese Writing
+
+記事、ドキュメント、PR の説明文、コミットメッセージなどの日本語の文章を書いたり直したりするときは、常に yomiyasu スキルで推敲してください。コードを直したあとの作業の報告には使わなくてかまいません。
