@@ -85,7 +85,8 @@ Workers Builds の設定は次のとおり。トークンは Cloudflare 側で�
 | Preview のコマンド | `npx wrangler preview`    |
 
 - `main` のビルドもデプロイされるが、`workers_dev` を無効にしているので URL は付かない
-- Preview の URL は既定で誰でも開けるので、`tsuke-storybook` の Access タブで「Previews only」を保護する
+- Preview の URL は、Access のアプリケーション `tsuke-storybook previews` で自分のメールアドレスだけに絞っている
+- 設定は `cf builds workers get tsuke-storybook` で読める。ビルドのトークンは `tsuke` と同じものを使っている
 - MSW の Service Worker はサイトの直下から読まれるので、`assemble` で直下にも置いている
 
 ### デプロイ
