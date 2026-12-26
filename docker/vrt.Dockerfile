@@ -1,6 +1,6 @@
 # vp 入りの公式イメージ。タグは lockfile の vite-plus に合わせる
 # pnpm は vp が package.json の packageManager から取得する
-FROM ghcr.io/voidzero-dev/vite-plus:1.4.0
+FROM ghcr.io/voidzero-dev/vite-plus:1.12.0
 
 WORKDIR /app
 

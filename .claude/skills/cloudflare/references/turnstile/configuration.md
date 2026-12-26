@@ -197,8 +197,9 @@ npm install svelte-turnstile
 
 ```svelte
 <script>
-import Turnstile from 'svelte-turnstile';
+  import Turnstile from "svelte-turnstile";
 </script>
+
 <Turnstile siteKey="YOUR_SITE_KEY" on:turnstile-callback={handleToken} />
 ```
 

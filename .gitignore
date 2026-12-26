@@ -40,6 +40,9 @@ apps/ledger/scripts/eval-results/
 .void/
 .void-wrangler.jsonc
 
+# Void build output (Cloudflare Build Output API)
+.cloudflare/
+
 # WXT extension build output
 .output/
 
