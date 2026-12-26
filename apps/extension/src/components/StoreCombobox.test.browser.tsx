@@ -3,6 +3,7 @@ import { useState } from "react";
 import { describe, expect, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "vitest-browser-react";
+import { rememberRecentKey } from "../lib/recentSelections.ts";
 import { test } from "../test-utils/browser-test.ts";
 import { MOCK_SERVER_URL, mockPlaces, mockUrl, placesHandler } from "../test-utils/ledgerMocks.ts";
 import { StoreCombobox } from "./StoreCombobox.tsx";
@@ -158,6 +159,74 @@ describe("StoreCombobox", () => {
     await userEvent.keyboard("{Escape}");
 
     await expect.element(input).toHaveValue("スーパーA");
+  });
+
+  test("選んだ店舗が、次に開いたとき先頭に出る", async ({ worker }) => {
+    worker.use(placesHandler);
+
+    await render(<ControlledStoreCombobox />);
+    const input = page.getByRole("combobox", { name: "店舗" });
+    await input.click();
+    await page.getByRole("option", { name: "カフェC" }).click();
+    await expect.element(page.getByRole("option")).not.toBeInTheDocument();
+    await input.click();
+
+    await expect
+      .poll(() =>
+        page
+          .getByRole("option")
+          .elements()
+          .map((option) => option.textContent),
+      )
+      .toEqual(["カフェC", "スーパーA", "コンビニB"]);
+  });
+
+  test("一覧にない店舗は、最近選んでいても出さない", async ({ worker }) => {
+    worker.use(placesHandler);
+    rememberRecentKey("store", MOCK_SERVER_URL, "なくなった店");
+
+    await render(<ControlledStoreCombobox />);
+    await page.getByRole("combobox", { name: "店舗" }).click();
+
+    await expect
+      .poll(() =>
+        page
+          .getByRole("option")
+          .elements()
+          .map((option) => option.textContent),
+      )
+      .toEqual(["スーパーA", "コンビニB", "カフェC"]);
+  });
+
+  test("打ち込んで絞り込むときは、履歴で並びを変えない", async ({ worker }) => {
+    worker.use(
+      http.get(mockUrl("/api/places"), () =>
+        HttpResponse.json({
+          places: ["カフェA", "カフェB"].map((name, i) => ({
+            id: i + 1,
+            name,
+            lastUsedOn: "2024-01-10",
+            useCount: 1,
+          })),
+        }),
+      ),
+    );
+    rememberRecentKey("store", MOCK_SERVER_URL, "カフェB");
+
+    const onChange = vi.fn<(value: string | null) => void>();
+    await render(<ControlledStoreCombobox onChange={onChange} />);
+    await page.getByRole("combobox", { name: "店舗" }).fill("カフェ");
+
+    await expect
+      .poll(() =>
+        page
+          .getByRole("option")
+          .elements()
+          .map((option) => option.textContent),
+      )
+      .toEqual(["カフェA", "カフェB", "「カフェ」を追加"]);
+    await userEvent.keyboard("{Enter}");
+    expect(onChange).toHaveBeenCalledWith("カフェA");
   });
 
   test("店舗取得エラー時にエラーメッセージが表示される", async ({ worker }) => {

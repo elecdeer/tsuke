@@ -1,6 +1,8 @@
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
+import { expect, within } from "storybook/test";
 import preview from "#storybook/preview";
+import { rememberRecentKey } from "../lib/recentSelections.ts";
 import { MOCK_SERVER_URL, mockUrl, placesHandler } from "../test-utils/ledgerMocks.ts";
 import { StoreCombobox } from "./StoreCombobox.tsx";
 
@@ -41,6 +43,24 @@ export const Default = meta.story({
     msw: {
       handlers: [placesHandler],
     },
+  },
+});
+
+export const Recent = meta.story({
+  name: "最近選んだ店舗あり",
+  parameters: {
+    msw: {
+      handlers: [placesHandler],
+    },
+  },
+  beforeEach: () => {
+    rememberRecentKey("store", MOCK_SERVER_URL, "カフェC");
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("combobox", { name: "店舗" }));
+    // 候補は body の直下に描画される
+    const options = await within(document.body).findAllByRole("option");
+    await expect(options[0]).toHaveTextContent("カフェC");
   },
 });
 

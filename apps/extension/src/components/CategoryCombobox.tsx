@@ -15,6 +15,8 @@ import {
 import { SelectTriggerText, selectTriggerStyleProps } from "@tsuke/ui/components/select";
 import { ErrorBoundary } from "@/lib/ErrorBoundary";
 import { useSuspenseQuery } from "@/lib/query";
+import { pickRecent } from "@/lib/recentSelections";
+import { useRecentKeys } from "@/lib/useRecentKeys";
 import { categoriesQuery } from "../queries";
 import { FormField } from "@tsuke/ui/patterns/FormField";
 import { FieldError, FieldLoading } from "@/components/FieldStatus";
@@ -29,11 +31,13 @@ type GenreItem = {
   categoryName: string;
   genreId: number;
   genreName: string;
+  /** 「最近選んだカテゴリ」に出す写し。もとのカテゴリの中にも同じ内訳がある */
+  isRecent?: boolean;
 };
 
 type GenreGroup = {
-  categoryId: number;
-  categoryName: string;
+  key: number | "recent";
+  label: string;
   items: GenreItem[];
 };
 
@@ -57,7 +61,8 @@ const genreLabel = (item: GenreItem): string => `${item.categoryName} / ${item.g
 
 /**
  * カテゴリ（カテゴリでグループ化された内訳）の combobox コンポーネント。
- * 支出のカテゴリのみ対象。1つの Popover 内でカテゴリごとにグループ表示する。
+ * 支出のカテゴリのみ対象。1つの Popover 内でカテゴリごとにグループ表示し、最近選んだ内訳をその上に出す。
+ * 最近選んだ内訳は、いつもの場所でも探せるよう、もとのカテゴリからも外さない。
  */
 export const CategoryCombobox = ({
   serverUrl,
@@ -101,12 +106,13 @@ const CategoryComboboxContent = ({
   variant,
 }: { id: string; serverUrl: string } & Pick<Props, "value" | "onChange" | "variant">) => {
   const { data } = useSuspenseQuery(categoriesQuery, serverUrl);
+  const { recentKeys, reload, remember } = useRecentKeys("category", serverUrl);
 
   const groups = useMemo<GenreGroup[]>(
     () =>
       data.categories.map((c) => ({
-        categoryId: c.id,
-        categoryName: c.name,
+        key: c.id,
+        label: c.name,
         items: c.genres.map((genre) => ({
           categoryId: c.id,
           categoryName: c.name,
@@ -116,6 +122,23 @@ const CategoryComboboxContent = ({
       })),
     [data],
   );
+
+  const groupsWithRecent = useMemo<GenreGroup[]>(() => {
+    const recent = pickRecent(
+      groups.flatMap((g) => g.items),
+      recentKeys,
+      (item) => item.genreId,
+    );
+    if (recent.length === 0) return groups;
+    return [
+      {
+        key: "recent",
+        label: "最近選んだカテゴリ",
+        items: recent.map((item) => ({ ...item, isRecent: true })),
+      },
+      ...groups,
+    ];
+  }, [groups, recentKeys]);
 
   const selectedItem = useMemo<GenreItem | null>(() => {
     if (!value) return null;
@@ -128,17 +151,23 @@ const CategoryComboboxContent = ({
 
   return (
     <Combobox
-      items={groups}
+      items={groupsWithRecent}
       value={selectedItem}
+      onOpenChange={(open) => {
+        if (open) reload();
+      }}
       onValueChange={(next) => {
         if (!next) return;
+        remember(next.genreId);
         onChange({ categoryId: next.categoryId, genreId: next.genreId });
       }}
       isItemEqualToValue={(item: GenreItem | null, v: GenreItem | null) =>
         item?.genreId === v?.genreId
       }
       itemToStringLabel={(item: GenreItem | null) => item?.genreName ?? ""}
+      // 絞り込んだときは、同じ内訳が 2 つ並ばないよう、もとのカテゴリの中のものだけを出す
       filter={(itemValue: GenreItem, query: string) =>
+        !itemValue.isRecent &&
         `${itemValue.categoryName} ${itemValue.genreName}`
           .toLowerCase()
           .includes(query.toLowerCase())
@@ -173,12 +202,12 @@ const CategoryComboboxContent = ({
         <ComboboxEmpty>カテゴリが見つかりません</ComboboxEmpty>
         <ComboboxList>
           {(group: GenreGroup) => (
-            <ComboboxGroup key={group.categoryId} items={group.items}>
-              <ComboboxLabel>{group.categoryName}</ComboboxLabel>
+            <ComboboxGroup key={group.key} items={group.items}>
+              <ComboboxLabel>{group.label}</ComboboxLabel>
               <ComboboxCollection>
                 {(item: GenreItem) => (
                   <ComboboxItem key={item.genreId} value={item}>
-                    {item.genreName}
+                    {item.isRecent ? genreLabel(item) : item.genreName}
                   </ComboboxItem>
                 )}
               </ComboboxCollection>

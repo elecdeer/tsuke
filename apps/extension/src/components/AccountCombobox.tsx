@@ -16,6 +16,8 @@ import {
 import { SelectTriggerText, selectTriggerStyleProps } from "@tsuke/ui/components/select";
 import { ErrorBoundary } from "@/lib/ErrorBoundary";
 import { useSuspenseQuery } from "@/lib/query";
+import { recentFirst } from "@/lib/recentSelections";
+import { useRecentKeys } from "@/lib/useRecentKeys";
 import { accountsQuery, type AccountsResponse } from "../queries";
 import { FormField } from "@tsuke/ui/patterns/FormField";
 import { FieldError, FieldLoading } from "@/components/FieldStatus";
@@ -35,7 +37,7 @@ const LABEL = "口座";
 
 /**
  * 口座選択の combobox コンポーネント。
- * 台帳が返す順（アーカイブしていない口座を並び順で）に表示する。
+ * 最近選んだ口座を先頭に出し、残りを台帳が返す順（アーカイブしていない口座を並び順で）に表示する。
  */
 export const AccountCombobox = ({ serverUrl, value, onChange, note = null }: Props) => {
   const id = useId();
@@ -66,7 +68,9 @@ const AccountComboboxContent = ({
 }: { id: string; serverUrl: string } & Pick<Props, "value" | "onChange">) => {
   const { data } = useSuspenseQuery(accountsQuery, serverUrl);
 
-  const accounts = data.accounts;
+  const { recentKeys, reload, remember } = useRecentKeys("account", serverUrl);
+
+  const accounts = recentFirst(data.accounts, recentKeys, (account) => account.id);
   const selectedAccount = accounts.find((a) => a.id === value) ?? null;
 
   return (
@@ -74,9 +78,17 @@ const AccountComboboxContent = ({
       <Combobox
         items={accounts}
         value={selectedAccount}
-        onValueChange={(next: Account | null) =>
-          onChange(next && next.id === value ? null : (next?.id ?? null))
-        }
+        onOpenChange={(open) => {
+          if (open) reload();
+        }}
+        onValueChange={(next: Account | null) => {
+          if (!next || next.id === value) {
+            onChange(null);
+            return;
+          }
+          remember(next.id);
+          onChange(next.id);
+        }}
         isItemEqualToValue={(a: Account | null, b: Account | null) => a?.id === b?.id}
         itemToStringLabel={(a: Account | null) => a?.name ?? ""}
       >
