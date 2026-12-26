@@ -1,6 +1,7 @@
 import { Check, Info, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@tsuke/ui/components/button";
+import { Checkbox } from "@tsuke/ui/components/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -215,6 +216,20 @@ export const TransactionEditor = ({
 
       <Section label="">
         <div className={styles.Footer}>
+          {mode === "payment" && (
+            <label className={styles.simpleEntry}>
+              <Checkbox
+                checked={draft.isSimpleEntry ?? false}
+                onChange={(event) => update({ isSimpleEntry: event.target.checked })}
+              />
+              <span className={styles.simpleEntryText}>
+                簡易登録
+                <span className={styles.simpleEntryHint}>
+                  金額だけで登録した支出の印です。詳細を入れたら外します。
+                </span>
+              </span>
+            </label>
+          )}
           {transaction.source === "zaim_csv" && (
             <p className={styles.note}>
               <Info className={styles.noteIcon} aria-hidden="true" />

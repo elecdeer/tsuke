@@ -47,8 +47,11 @@ import styles from "./index.module.css";
 const ADVANCE_FILTER_LABELS = { any: "立替あり", unreceived: "未入金" } as const;
 const ADVANCE_FILTERS = ["any", "unreceived"] as const;
 
+/** 登録のしかたの絞り込みの選択肢 */
+const ENTRY_ITEMS: Record<string, string> = { "": "簡易登録を問わない", simple: "簡易登録のみ" };
+
 /**
- * 種類・口座・カテゴリ・立替・店舗の絞り込み。選ぶとすぐにその条件の一覧へ移る。
+ * 種類・口座・カテゴリ・立替・簡易登録・店舗の絞り込み。選ぶとすぐにその条件の一覧へ移る。
  * 何か絞り込んでいれば、期間だけを残してすべて外すリセットを出す。
  */
 const Filters = ({
@@ -151,6 +154,22 @@ const Filters = ({
           {ADVANCE_FILTERS.map((advance) => (
             <SelectItem key={advance} value={advance}>
               {ADVANCE_FILTER_LABELS[advance]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select
+        items={ENTRY_ITEMS}
+        value={filter.entry ?? ""}
+        onValueChange={(value) => visit({ entry: value === "simple" ? value : undefined })}
+      >
+        <SelectTrigger size="sm" aria-label="簡易登録">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.entries(ENTRY_ITEMS).map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
             </SelectItem>
           ))}
         </SelectContent>
@@ -296,6 +315,7 @@ const TransactionRow = ({
               <span className={styles.mode}>{MODE_LABELS[transaction.mode]}</span>
             )}
             {titleOf(transaction)}
+            {transaction.isSimpleEntry && <span className={styles.simpleEntry}>簡易登録</span>}
           </span>
           {(details.length > 0 || accountName !== null) && (
             <span className={styles.details}>

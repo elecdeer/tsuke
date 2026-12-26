@@ -38,6 +38,7 @@ const TransactionsQuerySchema = v.object({
   placeId: OptionalIdSchema,
   chain: v.optional(v.pipe(v.string(), v.maxLength(200))),
   advance: v.optional(v.picklist(["any", "unreceived"])),
+  entry: v.optional(v.picklist(["simple"])),
   /** 広い画面のサイドパネルや狭い画面の下から出るシートで開いている取引 */
   selected: OptionalIdSchema,
 });

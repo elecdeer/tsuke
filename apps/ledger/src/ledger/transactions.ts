@@ -32,6 +32,8 @@ export type TransactionFilter = {
   chain?: string | undefined;
   /** 立替のある支出（any）か、未入金の残りがある支出（unreceived） */
   advance?: "any" | "unreceived" | undefined;
+  /** 簡易登録の支出だけにする */
+  entry?: "simple" | undefined;
 };
 
 export type TransactionListItem = {
@@ -39,6 +41,8 @@ export type TransactionListItem = {
   date: string;
   mode: TransactionMode;
   aggregation: Aggregation;
+  /** 簡易登録（金額だけで登録し、詳細が入っていない支出）か */
+  isSimpleEntry: boolean;
   fromAccountName: string | null;
   toAccountName: string | null;
   placeId: number | null;
@@ -72,6 +76,7 @@ const filterConditions = (db: LedgerDb, filter: TransactionFilter): SQL[] => {
   const conditions: SQL[] = [gte(transactions.date, start), lt(transactions.date, end)];
   if (filter.advance === "unreceived") conditions.push(hasUnreceivedAdvance);
   if (filter.advance === "any") conditions.push(gt(transactions.advanceAmount, 0));
+  if (filter.entry === "simple") conditions.push(eq(transactions.isSimpleEntry, true));
   if (filter.mode !== undefined) conditions.push(eq(transactions.mode, filter.mode));
   if (filter.accountId !== undefined) {
     const accountCondition = or(
@@ -124,6 +129,7 @@ export const listTransactions = async (
       date: transactions.date,
       mode: transactions.mode,
       aggregation: transactions.aggregation,
+      isSimpleEntry: transactions.isSimpleEntry,
       fromAccountName: fromAccounts.name,
       toAccountName: toAccounts.name,
       placeId: transactions.placeId,
@@ -158,6 +164,7 @@ export const listTransactions = async (
       date: row.date,
       mode: row.mode,
       aggregation: row.aggregation,
+      isSimpleEntry: row.isSimpleEntry,
       fromAccountName: row.fromAccountName,
       toAccountName: row.toAccountName,
       placeId: row.placeId,

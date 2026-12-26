@@ -46,7 +46,7 @@ describe("履歴 CSV の登録", () => {
     sqlite
       .prepare(
         `SELECT t.date, t.mode, t.from_account_id AS fromId, t.to_account_id AS toId, t.source,
-                p.name AS place, i.category_id AS categoryId, i.genre_id AS genreId, i.name, i.amount,
+                t.is_simple_entry AS simple, p.name AS place, i.category_id AS categoryId, i.genre_id AS genreId, i.name, i.amount,
                 b.source AS batchSource, b.file_name AS fileName
          FROM transactions t
          JOIN transaction_items i ON i.transaction_id = t.id
@@ -56,7 +56,7 @@ describe("履歴 CSV の登録", () => {
       )
       .all();
 
-  test("支出・返金・収入・振替を、種類ごとの口座の向きで登録する", async () => {
+  test("支出・返金・収入・振替を、種類ごとの口座の向きで登録し、支出だけを簡易登録にする", async () => {
     const result = await register([
       {
         mode: "payment",
@@ -113,8 +113,9 @@ describe("履歴 CSV の登録", () => {
         categoryId: null,
         genreId: genre,
         amount: 1000,
+        simple: 1,
       },
-      { ...common, mode: "payment", fromId: bank, name: "ﾍﾝﾋﾟﾝ", amount: -300 },
+      { ...common, mode: "payment", fromId: bank, name: "ﾍﾝﾋﾟﾝ", amount: -300, simple: 1 },
       {
         ...common,
         mode: "income",
@@ -123,8 +124,17 @@ describe("履歴 CSV の登録", () => {
         categoryId: incomeCategory,
         genreId: null,
         amount: 200000,
+        simple: 0,
       },
-      { ...common, mode: "transfer", fromId: bank, toId: card, categoryId: null, amount: 50000 },
+      {
+        ...common,
+        mode: "transfer",
+        simple: 0,
+        fromId: bank,
+        toId: card,
+        categoryId: null,
+        amount: 50000,
+      },
       { ...common, mode: "transfer", fromId: card, toId: bank, amount: 1000 },
     ]);
   });

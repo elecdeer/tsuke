@@ -1,0 +1,1 @@
+ALTER TABLE `transactions` ADD `is_simple_entry` integer DEFAULT false NOT NULL;

@@ -25,12 +25,17 @@ import {
 import type { Aggregation, TransactionMode } from "./transactions.ts";
 import { itemCategoryId, itemGenreJoin, storedCategoryId } from "./itemCategory.ts";
 
+/** 取引を最初に登録した経路 */
+export type TransactionSource = (typeof transactions.$inferSelect)["source"];
+
 export type TransactionDetail = {
   id: number;
   date: string;
   mode: TransactionMode;
   aggregation: Aggregation;
-  source: (typeof transactions.$inferSelect)["source"];
+  source: TransactionSource;
+  /** 簡易登録（金額だけで登録し、詳細が入っていない支出）か */
+  isSimpleEntry: boolean;
   fromAccountId: number | null;
   toAccountId: number | null;
   placeName: string | null;
@@ -66,6 +71,7 @@ export const getTransaction = async (
       mode: transactions.mode,
       aggregation: transactions.aggregation,
       source: transactions.source,
+      isSimpleEntry: transactions.isSimpleEntry,
       fromAccountId: transactions.fromAccountId,
       toAccountId: transactions.toAccountId,
       placeName: places.name,
@@ -110,7 +116,7 @@ const IdSchema = v.nullable(v.pipe(v.number(), v.integer()));
 /**
  * 取引の編集の入力。種類は変えられないので持たない。
  *
- * advanceAmount と reimbursements は省くと今の値のままにする。
+ * advanceAmount・reimbursements・isSimpleEntry は省くと今の値のままにする。
  */
 export const TransactionUpdateSchema = v.object({
   date: v.pipe(v.string(), v.isoDate()),
@@ -133,6 +139,8 @@ export const TransactionUpdateSchema = v.object({
     v.minLength(1),
     v.maxLength(100),
   ),
+  /** 簡易登録（金額だけで登録し、詳細が入っていない支出）か */
+  isSimpleEntry: v.optional(v.boolean()),
   /** 支出のうち立替の額 */
   advanceAmount: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
   /** 収入に紐付ける支出 */
@@ -180,6 +188,9 @@ const blankToNull = (value: string | null): string | null => (value === "" ? nul
 export const checkModeRules = (mode: TransactionMode, input: TransactionUpdate): string | null => {
   const { fromAccountId, toAccountId, items } = input;
   const placeName = blankToNull(input.placeName);
+  if (mode !== "payment" && input.isSimpleEntry === true) {
+    return "簡易登録にできるのは支出だけです";
+  }
   switch (mode) {
     case "payment":
       if (toAccountId !== null) return "支出には入金先を指定できません";
@@ -324,7 +335,7 @@ const itemRows = (transactionId: number | SQL, items: TransactionUpdate["items"]
   }));
 
 /**
- * 手入力の取引を登録する。種類ごとの決まりは編集と同じ。
+ * 取引を 1 件登録する。種類ごとの決まりは編集と同じ。source には登録した経路を渡す。
  *
  * 店舗の作成・取引・品目を 1 回の batch で入れるので、途中で失敗しても一部だけが残ることはない。
  * batch の中では作った行の ID を受け渡せないので、品目は直前に入れた取引を MAX(id) で参照する
@@ -333,6 +344,7 @@ const itemRows = (transactionId: number | SQL, items: TransactionUpdate["items"]
 export const createTransaction = async (
   db: LedgerDb,
   input: TransactionCreate,
+  source: Extract<TransactionSource, "manual" | "mcp"> = "manual",
 ): Promise<{ ok: true; id: number } | { ok: false; status: 400; error: string }> => {
   const ruleError = checkModeRules(input.mode, input);
   if (ruleError !== null) return { ok: false, status: 400, error: ruleError };
@@ -354,7 +366,8 @@ export const createTransaction = async (
       fromAccountId: input.fromAccountId,
       toAccountId: input.toAccountId,
       placeId: placeIdOf(placeName),
-      source: "manual",
+      source,
+      isSimpleEntry: input.isSimpleEntry ?? false,
     })
     .returning({ id: transactions.id });
   const insertItems = chunkInsertRows(
@@ -380,7 +393,8 @@ export const createTransaction = async (
 export type EditResult = { ok: true } | { ok: false; status: 400 | 404; error: string };
 
 /**
- * 取引を書き換える。種類と取り込み元（source）は変えない。
+ * 取引を書き換える。種類と取り込み元（source）は変えない。簡易登録の印は、入力で指定したときだけ変える
+ * （カテゴリを直しただけの取引が、詳細の入った取引に見えないようにするため）。
  *
  * 店舗の作成・取引の更新・品目の総入れ替えを 1 回の batch で行うので、途中で失敗しても品目が消えたままにはならない。
  * 品目は差分を取らずに消してから入れ直す。
@@ -441,6 +455,7 @@ export const updateTransaction = async (
       // 紐付いた収入は立替の入金なので、収入の集計に数えて二重に計上しないようにする
       aggregation: plan.links.length > 0 ? "never" : input.aggregation,
       advanceAmount,
+      ...(input.isSimpleEntry !== undefined && { isSimpleEntry: input.isSimpleEntry }),
       fromAccountId: input.fromAccountId,
       toAccountId: input.toAccountId,
       placeId: placeIdOf(placeName),

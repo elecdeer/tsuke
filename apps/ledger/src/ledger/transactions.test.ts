@@ -129,6 +129,7 @@ describe("listTransactions", () => {
         date: "2026-10-20",
         mode: "payment",
         aggregation: "never",
+        isSimpleEntry: false,
         fromAccountName: "財布",
         toAccountName: null,
         placeId: null,
@@ -143,6 +144,7 @@ describe("listTransactions", () => {
         date: "2026-10-20",
         mode: "transfer",
         aggregation: "always",
+        isSimpleEntry: false,
         fromAccountName: "銀行",
         toAccountName: "財布",
         placeId: null,
@@ -157,6 +159,7 @@ describe("listTransactions", () => {
         date: "2026-10-01",
         mode: "payment",
         aggregation: "always",
+        isSimpleEntry: false,
         fromAccountName: "財布",
         toAccountName: null,
         placeId: m.store,
@@ -195,6 +198,20 @@ describe("listTransactions", () => {
     const listed = await listTransactions(db, { period: "2026-10", mode: "payment" });
 
     expect(listed.map((transaction) => transaction.id)).toEqual([payment]);
+  });
+
+  test("簡易登録で絞り込むと、簡易登録の支出だけを返す", async () => {
+    const { db, sqlite } = createTestLedgerDb();
+    insertItem(sqlite, insertTransaction(sqlite, { date: "2026-10-01", mode: "payment" }), {
+      amount: 100,
+    });
+    const simple = insertTransaction(sqlite, { date: "2026-10-02", mode: "payment" });
+    insertItem(sqlite, simple, { amount: 200 });
+    sqlite.prepare("UPDATE transactions SET is_simple_entry = 1 WHERE id = ?").run(simple);
+
+    const listed = await listTransactions(db, { period: "2026-10", entry: "simple" });
+
+    expect(listed).toMatchObject([{ id: simple, isSimpleEntry: true }]);
   });
 
   test("口座で絞り込むと、支払元か入金先がその口座の取引を返す", async () => {

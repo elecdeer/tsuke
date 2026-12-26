@@ -147,6 +147,7 @@ describe("draftFromTransaction", () => {
         mode: "payment",
         aggregation: "never",
         source: "manual",
+        isSimpleEntry: true,
         fromAccountId: 3,
         toAccountId: null,
         placeName: null,
@@ -184,6 +185,7 @@ describe("draftFromTransaction", () => {
       ],
       advanceAmount: "",
       reimbursements: [],
+      isSimpleEntry: true,
     });
   });
 });
@@ -268,6 +270,7 @@ describe("draftForMode", () => {
       mode: "income",
       aggregation: "never",
       source: "manual",
+      isSimpleEntry: false,
       fromAccountId: null,
       toAccountId: 3,
       placeName: null,
@@ -345,6 +348,14 @@ describe("updateFromDraft", () => {
         ],
       },
     });
+  });
+
+  test("簡易登録の印は、編集のフォームが持つときだけ入力に入れる", () => {
+    expect(updateFromDraft(draft)).not.toHaveProperty("input.isSimpleEntry");
+    expect(updateFromDraft({ ...draft, isSimpleEntry: false })).toHaveProperty(
+      "input.isSimpleEntry",
+      false,
+    );
   });
 
   test("負の金額を受け付ける", () => {

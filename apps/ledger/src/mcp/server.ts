@@ -116,6 +116,7 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
         "個人の家計簿（台帳）を読み書きする。金額は円の整数。日付は日本時間の YYYY-MM-DD。",
         "取引の種類は payment（支出）・income（収入）・transfer（振替）・adjustment（残高調整）。",
         "取引を登録・編集する前に list_accounts と list_categories で口座・カテゴリ・内訳の ID を確かめる。",
+        "簡易登録（isSimpleEntry）は、明細などから金額だけで登録し、品目などの詳細が入っていない支出の印。",
         "アーカイブ済み（archived: true）の口座・カテゴリ・内訳は新しい取引に使わない。",
       ].join("\n"),
     },
@@ -164,7 +165,7 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
     {
       title: "取引の一覧",
       description:
-        "期間（月か年）の取引を日付の新しい順に、品目・合計・口座名・店舗名と一緒に返す。種類・口座・カテゴリ・内訳・店舗・チェーン・立替で絞り込める。",
+        "期間（月か年）の取引を日付の新しい順に、品目・合計・口座名・店舗名と一緒に返す。種類・口座・カテゴリ・内訳・店舗・チェーン・立替・簡易登録で絞り込める。",
       inputSchema: toolSchema(
         v.object({
           period: PeriodSchema,
@@ -181,6 +182,9 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
               v.picklist(["any", "unreceived"]),
               v.description("立替のある支出（any）か、未入金の残りがある支出（unreceived）"),
             ),
+          ),
+          entry: v.optional(
+            v.pipe(v.picklist(["simple"]), v.description("簡易登録の支出だけ（simple）")),
           ),
         }),
       ),
@@ -256,11 +260,19 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
         "振替は別々の支払元と入金先、残高調整は支払元か入金先の片方を指定する。振替と残高調整は店舗・カテゴリなし。",
         "aggregation は集計に含めるか（always: 含める、never: 含めない、yearly_only: 年の集計だけ）。ふつうは always。",
         "placeName に知らない店舗名を渡すと店舗を作る。",
+        "支出の isSimpleEntry（簡易登録）は省くと true になる。レシートなどで品目まで分かっているときは false を渡す。",
       ].join(""),
       inputSchema: toolSchema(TransactionCreateSchema),
       annotations: WRITE,
     },
-    async (input) => domainResult(await createTransaction(db, input)),
+    async (input) =>
+      domainResult(
+        await createTransaction(
+          db,
+          { ...input, isSimpleEntry: input.isSimpleEntry ?? input.mode === "payment" },
+          "mcp",
+        ),
+      ),
   );
 
   server.registerTool(
@@ -268,7 +280,7 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
     {
       title: "取引の編集",
       description:
-        "取引の内容を置き換える。種類（mode）は変えられない。品目は全件を渡す。advanceAmount（立替額）と reimbursements（収入に紐付ける支出）は省くと今の値のままにする。",
+        "取引の内容を置き換える。種類（mode）は変えられない。品目は全件を渡す。advanceAmount（立替額）と reimbursements（収入に紐付ける支出）は省くと今の値のままにする。isSimpleEntry（簡易登録）も省くと変わらないので、品目などの詳細が揃ったときだけ false を渡す。",
       inputSchema: toolSchema(v.object({ id: IdSchema, ...TransactionUpdateSchema.entries })),
       annotations: { ...WRITE, idempotentHint: true },
     },

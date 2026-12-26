@@ -208,6 +208,22 @@ describe("createPayment", () => {
     expect(dumpInferences()).toEqual([]);
   });
 
+  test("明細から一括の登録だけを、登録元を分けて簡易登録にする", async () => {
+    await createPayment(db, payment());
+    await createPayment(db, payment({ aiRead: { source: "page", model: "m" } }));
+    await createPayment(db, payment({ aiRead: { source: "statement", model: "m" } }));
+
+    expect(
+      sqlite
+        .prepare("SELECT source, is_simple_entry AS simple FROM transactions ORDER BY id")
+        .all(),
+    ).toEqual([
+      { source: "manual", simple: 0 },
+      { source: "manual", simple: 0 },
+      { source: "statement", simple: 1 },
+    ]);
+  });
+
   test("取引と品目をまとめて登録し、品目には内訳だけを入れる", async () => {
     const result = await createPayment(
       db,
@@ -421,8 +437,8 @@ describe("overwritePayment", () => {
     );
     const id = insert(
       sqlite,
-      `INSERT INTO transactions (date, mode, from_account_id, aggregation, source, import_batch_id, is_favorite)
-       VALUES ('2026-10-28', 'payment', ?, 'yearly_only', 'statement_csv', ?, 1)`,
+      `INSERT INTO transactions (date, mode, from_account_id, aggregation, source, import_batch_id, is_favorite, is_simple_entry)
+       VALUES ('2026-10-28', 'payment', ?, 'yearly_only', 'statement_csv', ?, 1, 1)`,
       walletId,
       batchId,
     );
@@ -444,7 +460,7 @@ describe("overwritePayment", () => {
       ...overrides,
     });
 
-  test("日付・支払元・店舗・品目を置き換え、取り込み元や集計の扱いは残す", async () => {
+  test("日付・支払元・店舗・品目を置き換えて簡易登録の印を外し、取り込み元や集計の扱いは残す", async () => {
     const id = insertStatementPayment();
     const cardId = insert(sqlite, "INSERT INTO accounts (name) VALUES ('カード')");
 
@@ -485,9 +501,11 @@ describe("overwritePayment", () => {
     ]);
     expect(
       sqlite
-        .prepare("SELECT import_batch_id IS NOT NULL AS b, is_favorite AS f FROM transactions")
+        .prepare(
+          "SELECT import_batch_id IS NOT NULL AS b, is_favorite AS f, is_simple_entry AS s FROM transactions",
+        )
         .get(),
-    ).toEqual({ b: 1, f: 1 });
+    ).toEqual({ b: 1, f: 1, s: 0 });
   });
 
   test("写真のキーを渡せば差し替え、前のキーを返す。渡さなければ今の写真を残す", async () => {
@@ -662,6 +680,24 @@ describe("findDuplicates", () => {
     expect(duplicates).toEqual([
       { transactionId: 1, date: "2026-10-27", amount: 200, placeName: "スーパー" },
       { transactionId: 3, date: "2026-10-27", amount: 200, placeName: null },
+    ]);
+  });
+
+  test("簡易登録の支出は、店舗名が違っても候補にする", async () => {
+    await createPayment(db, payment({ placeName: "コンビニ" }));
+    await createPayment(
+      db,
+      payment({ placeName: "コンビニ", aiRead: { source: "statement", model: "m" } }),
+    );
+
+    const duplicates = await findDuplicates(db, {
+      date: "2026-10-27",
+      amount: 200,
+      placeName: "コンビニ 駅前店",
+    });
+
+    expect(duplicates).toEqual([
+      { transactionId: 2, date: "2026-10-27", amount: 200, placeName: "コンビニ" },
     ]);
   });
 

@@ -120,6 +120,9 @@ export const importBatches = sqliteTable("import_batches", {
  * 合計金額は品目の和なので持たない。receipt_image_key はレシートの写真から登録したときの R2 のキー。
  * advance_amount は支出のうち立替の額。残高や明細との突合が全額で合うよう、品目の金額は減らさない。
  * is_favorite はよく使う取引の印。手入力の登録で雛形にする。
+ *
+ * source は最初に登録した経路で、後から変えない。statement は拡張機能の「明細から一括」、mcp は MCP サーバー（AI エージェント）。
+ * is_simple_entry は「簡易登録」の印。明細などから金額だけで登録し、品目などの詳細が入っていない支出に付ける。
  */
 export const transactions = sqliteTable(
   "transactions",
@@ -137,13 +140,16 @@ export const transactions = sqliteTable(
     aggregation: text("aggregation", { enum: ["always", "never", "yearly_only"] })
       .notNull()
       .default("always"),
-    source: text("source", { enum: ["manual", "zaim_csv", "statement_csv"] }).notNull(),
+    source: text("source", {
+      enum: ["manual", "zaim_csv", "statement_csv", "statement", "mcp"],
+    }).notNull(),
     importBatchId: integer("import_batch_id").references(() => importBatches.id, {
       onDelete: "restrict",
     }),
     receiptImageKey: text("receipt_image_key"),
     advanceAmount: integer("advance_amount").notNull().default(0),
     isFavorite: integer("is_favorite", { mode: "boolean" }).notNull().default(false),
+    isSimpleEntry: integer("is_simple_entry", { mode: "boolean" }).notNull().default(false),
     ...timestamps(),
   },
   (t) => [index("transactions_date_idx").on(t.date), index("transactions_place_idx").on(t.placeId)],
