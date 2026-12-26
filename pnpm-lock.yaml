@@ -184,7 +184,7 @@ catalogs:
       version: 1.7.1
     '@vitejs/plugin-react':
       specifier: ^6.0.2
-      version: 6.1.2
+      version: 6.0.2
     '@vitest/browser-playwright':
       specifier: 5.0.5
       version: 5.0.5
@@ -266,6 +266,9 @@ catalogs:
     void:
       specifier: 1.2.1
       version: 1.2.1
+    wrangler:
+      specifier: ^4.152.0
+      version: 4.152.0
 
 overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@1.4.0
@@ -530,6 +533,12 @@ importers:
       vitest-browser-react:
         specifier: 'catalog:'
         version: 2.2.0(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(vitest@5.0.5)
+
+  tools/storybook-preview:
+    devDependencies:
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.152.0(@cloudflare/workers-types@5.20261025.1)(@types/node@25.6.0)
 
 packages:
 
@@ -6375,10 +6384,12 @@ packages:
   yuku-core@0.19.0:
     resolution: {integrity: sha512-kYK9e1XdfirNhkipzW0wmMcSWcVF/CWnuugodfVYRCUwvoBefweL9HzB96OiKEhsx78V5WbUxbJqlizMX869Qg==}
     engines: {node: '>=14.18.0'}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-parser@0.19.0:
     resolution: {integrity: sha512-XrBh9ZiQK5mJVRxZBAvD6LwRyAYrK3MFtH3+onyuxFL5hFD44EC3QOmIC1FjTj6H2MMwq46/NAI+NZxLZPZgxg==}
     engines: {node: '>=14.18.0'}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   zip-dir@2.0.0:
     resolution: {integrity: sha512-uhlsJZWz26FLYXOD6WVuq+fIcZ3aBPGo/cFdiLlv3KNwpa52IF3ISV8fLhQLiqVu5No3VhlqlgthN6gehil1Dg==}
