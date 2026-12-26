@@ -1,6 +1,8 @@
 import { delay, http, HttpResponse } from "msw";
 import { useState } from "react";
+import { expect, within } from "storybook/test";
 import preview from "#storybook/preview";
+import { rememberRecentKey } from "../lib/recentSelections.ts";
 import {
   accountsHandler,
   MOCK_SERVER_URL,
@@ -46,6 +48,24 @@ export const Default = meta.story({
     msw: {
       handlers: [accountsHandler],
     },
+  },
+});
+
+export const Recent = meta.story({
+  name: "最近選んだ口座あり",
+  parameters: {
+    msw: {
+      handlers: [accountsHandler],
+    },
+  },
+  beforeEach: () => {
+    rememberRecentKey("account", MOCK_SERVER_URL, 3);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("combobox", { name: "口座" }));
+    // 候補は body の直下に描画される
+    const options = await within(document.body).findAllByRole("option");
+    await expect(options[0]).toHaveTextContent("Suica");
   },
 });
 

@@ -1,6 +1,8 @@
 import { delay, http, HttpResponse } from "msw";
 import { useState } from "react";
+import { expect, within } from "storybook/test";
 import preview from "#storybook/preview";
+import { rememberRecentKey } from "../lib/recentSelections.ts";
 import {
   categoriesHandler,
   MOCK_SERVER_URL,
@@ -46,6 +48,25 @@ export const Default = meta.story({
     msw: {
       handlers: [categoriesHandler],
     },
+  },
+});
+
+export const Recent = meta.story({
+  name: "最近選んだカテゴリあり",
+  parameters: {
+    msw: {
+      handlers: [categoriesHandler],
+    },
+  },
+  beforeEach: () => {
+    rememberRecentKey("category", MOCK_SERVER_URL, 1002);
+    rememberRecentKey("category", MOCK_SERVER_URL, 1003);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("combobox", { name: "カテゴリ" }));
+    // 候補は body の直下に描画される
+    const options = await within(document.body).findAllByRole("option");
+    await expect(options[0]).toHaveTextContent("交通費 / 電車・バス");
   },
 });
 

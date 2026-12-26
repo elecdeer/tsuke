@@ -48,4 +48,9 @@ export default definePreview({
     },
     mswLoader,
   ],
+  // 前に開いたストーリーで選んだ項目が、候補の上に残らないようにする
+  beforeEach: async () => {
+    const { resetRecentSelections } = await import("../src/lib/recentSelections.ts");
+    resetRecentSelections();
+  },
 });

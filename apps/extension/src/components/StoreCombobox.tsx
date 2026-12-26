@@ -16,6 +16,8 @@ import { Input } from "@tsuke/ui/components/input";
 import { ErrorBoundary } from "@/lib/ErrorBoundary";
 import { useSuspenseQuery } from "@/lib/query";
 import { placeOptions, type PlaceOption } from "@/lib/placeOptions";
+import { recentFirst } from "@/lib/recentSelections";
+import { useRecentKeys } from "@/lib/useRecentKeys";
 import { placesQuery } from "../queries";
 import { FormField } from "@tsuke/ui/patterns/FormField";
 import { FieldError, FieldLoading } from "@/components/FieldStatus";
@@ -33,7 +35,8 @@ const LABEL = "店舗";
 
 /**
  * 店舗選択の combobox コンポーネント。
- * 台帳の店舗を最後に使った日の新しい順に表示し、一覧から選ぶか、一覧にない名前を打ち込んで追加する。
+ * 最近選んだ店舗を先頭に、残りを最後に使った日の新しい順に表示し、一覧から選ぶか、
+ * 一覧にない名前を打ち込んで追加する。
  *
  * 台帳の店舗の欄（apps/ledger/src/web/components/TransactionFields.tsx の PlaceInput）にそろえ、
  * 欄そのものに打ち込み、候補は欄の下に罫線で区切って並べる。押すと検索の欄を別に開く形は、
@@ -69,6 +72,10 @@ const StoreComboboxContent = ({
     setShownValue(value);
     setQuery(value ?? "");
   }
+  const { recentKeys, reload, remember } = useRecentKeys("store", serverUrl);
+  const placeNames = data.places.map((place) => place.name);
+  // 打ち込んでいる間は Enter で先頭の候補に決まるので、履歴で並びを変えずに台帳の順のまま絞り込む
+  const isSearching = query.trim() !== "" && query !== value;
   const anchor = useComboboxAnchor();
   const { contains } = ComboboxPrimitive.useFilter();
 
@@ -77,14 +84,18 @@ const StoreComboboxContent = ({
   return (
     <Combobox
       items={placeOptions(
-        data.places.map((place) => place.name),
+        isSearching ? placeNames : recentFirst(placeNames, recentKeys, (name) => name),
         query,
       )}
       value={selected}
-      onValueChange={(next: PlaceOption | null) => onChange(next?.name ?? null)}
+      onValueChange={(next: PlaceOption | null) => {
+        if (next) remember(next.name);
+        onChange(next?.name ?? null);
+      }}
       inputValue={query}
       onInputValueChange={setQuery}
       onOpenChange={(open) => {
+        if (open) reload();
         // 選ばずに閉じたら、打ちかけの文字を捨てて選んでいる店舗に戻す。選んで閉じたときは、
         // 上で新しい店舗の名前に合わせ直す
         if (!open) setQuery(value ?? "");

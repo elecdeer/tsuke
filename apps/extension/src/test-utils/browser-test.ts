@@ -1,11 +1,12 @@
 import { test as testBase } from "vite-plus/test";
 import { getWorker } from "msw-storybook-addon";
 import { cleanup } from "vitest-browser-react";
+import { resetRecentSelections } from "../lib/recentSelections";
 import { resetAllQueries } from "../queries";
 
 /**
- * MSW worker の自動リセットとクエリキャッシュのリセットを含む拡張 test。
- * auto: true により全テストでハンドラーとキャッシュがリセットされる。
+ * MSW worker・クエリキャッシュ・最近選んだ項目の履歴の自動リセットを含む拡張 test。
+ * auto: true により全テストでリセットされる。
  */
 export const test = testBase.extend<{ worker: ReturnType<typeof getWorker> }>({
   worker: [
@@ -16,6 +17,7 @@ export const test = testBase.extend<{ worker: ReturnType<typeof getWorker> }>({
       await cleanup();
       getWorker().resetHandlers();
       resetAllQueries();
+      resetRecentSelections();
     },
     { auto: true },
   ],
