@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // PR ごとの Storybook を置く、静的ファイルだけの Worker。台帳の Worker（tsuke）とは別にする
+  "name": "tsuke-storybook",
+  "compatibility_date": "2026-04-13",
+  "assets": { "directory": "./dist" },
+  // 本番にあたるものはないので、Preview の URL だけを出す
+  "workers_dev": false,
+  "preview_urls": true,
+  // wrangler preview はこの欄がないと止まる。静的ファイルだけなので上書きする設定はない
+  "previews": {},
+}

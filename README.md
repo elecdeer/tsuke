@@ -69,6 +69,26 @@ sqlite3 "$(ls /tmp/ledger-sample/v3/d1/miniflare-D1DatabaseObject/*.sqlite | gre
 
 - 開発サーバーが新しい依存を見つけて最適化し直すと、React が 2 つ読み込まれて `Invalid hook call` で画面が出なくなることがある。開発サーバーを起動し直すと直る
 
+### PR ごとの Storybook
+
+ブランチに push すると、Worker `tsuke-storybook` に接続した Workers Builds が拡張機能と `@tsuke/ui` の Storybook をビルドし、[Worker Previews](https://developers.cloudflare.com/workers/previews/) に置く。PR には Cloudflare が URL をコメントする。設定は `tools/storybook-preview` にある。
+
+Workers Builds の設定は次のとおり。トークンは Cloudflare 側で管理されるので、GitHub のシークレットには何も登録しない。
+
+| 項目               | 値                        |
+| ------------------ | ------------------------- |
+| Worker の名前      | `tsuke-storybook`         |
+| 本番ブランチ       | `main`                    |
+| ルートディレクトリ | `tools/storybook-preview` |
+| ビルドコマンド     | `pnpm run build:site`     |
+| デプロイコマンド   | `npx wrangler deploy`     |
+| Preview のコマンド | `npx wrangler preview`    |
+
+- `main` のビルドもデプロイされるが、`workers_dev` を無効にしているので URL は付かない
+- Preview の URL は、Access のアプリケーション `tsuke-storybook previews` で自分のメールアドレスだけに絞っている
+- 設定は `cf builds workers get tsuke-storybook` で読める。ビルドのトークンは `tsuke` と同じものを使っている
+- MSW の Service Worker はサイトの直下から読まれるので、`assemble` で直下にも置いている
+
 ### デプロイ
 
 `main` に push すると、Worker `tsuke` に接続した Workers Builds が `pnpm -F ledger exec void deploy --platform cloudflare` でデプロイする（Workers Builds のプレビューは無効にしている）。
