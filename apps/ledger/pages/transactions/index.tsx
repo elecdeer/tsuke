@@ -1,9 +1,10 @@
 import { Link, useRouter } from "@void/react";
-import { type TransitionEvent, useEffect, useState } from "react";
+import { type SubmitEvent, type TransitionEvent, useEffect, useState } from "react";
 import { submitAction } from "void/pages-client";
-import { Maximize2, Plus, RotateCcw, TriangleAlert, X } from "lucide-react";
-import { buttonStyleProps } from "@tsuke/ui/components/button";
+import { Maximize2, Plus, RotateCcw, Search, TriangleAlert, X } from "lucide-react";
+import { Button, buttonStyleProps } from "@tsuke/ui/components/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@tsuke/ui/components/drawer";
+import { Input } from "@tsuke/ui/components/input";
 import { visuallyHiddenClassName } from "@tsuke/ui/lib/a11y";
 import {
   Select,
@@ -32,7 +33,7 @@ import { YearHeading } from "@/web/components/YearHeading";
 import { FileDropOverlay, usePageFileDrop } from "@/web/components/FileDropOverlay";
 import { useStatementCsvHandoff } from "@/web/components/StatementCsvHandoff";
 import { SkeletonBlock, SkeletonText } from "@/web/components/Skeleton";
-import { formatAmount, formatDayOfMonth, formatMonthDay } from "@/web/format";
+import { formatAmount, formatDayOfMonth, formatMonthDay, formatYearMonthDay } from "@/web/format";
 import { groupByDate } from "@/web/groupByDate";
 import { ADVANCE_STATUS_LABELS, MODE_LABELS, TRANSACTION_MODES } from "@/web/labels";
 import { itemsSummaryOf, titleOf } from "@/web/transactionTitle";
@@ -49,6 +50,43 @@ const ADVANCE_FILTERS = ["any", "unreceived"] as const;
 
 /** 登録のしかたの絞り込みの選択肢 */
 const ENTRY_ITEMS: Record<string, string> = { "": "簡易登録を問わない", simple: "簡易登録のみ" };
+
+/**
+ * キーワードの検索欄。月や年の一覧から探すと、いつの取引かわからなくても見つかるよう全期間に広げる。
+ * すでに探しているときは、選んである期間のまま探し直す。ほかの絞り込みは引き継ぐ。
+ */
+const SearchForm = ({ filter }: { filter: TransactionFilter }) => {
+  const router = useRouter();
+  const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = new FormData(event.currentTarget).get("q");
+    const keyword = typeof value === "string" ? value.trim() : "";
+    if (keyword === (filter.keyword ?? "")) return;
+    const period = filter.keyword === undefined && keyword !== "" ? null : filter.period;
+    void router.visit(
+      transactionsHref({ ...filter, period, keyword: keyword === "" ? undefined : keyword }),
+      { preserveScroll: true },
+    );
+  };
+  return (
+    <form role="search" action="/transactions" onSubmit={onSubmit} className={styles.SearchForm}>
+      <Input
+        // リセットや戻る操作で条件が変わったら、欄の中身もそれに合わせる
+        key={filter.keyword ?? ""}
+        type="search"
+        name="q"
+        size="sm"
+        defaultValue={filter.keyword ?? ""}
+        maxLength={200}
+        placeholder="店舗・品目・メモ・金額で検索"
+        aria-label="取引を検索"
+      />
+      <Button type="submit" variant="ghost" size="icon-sm" aria-label="検索">
+        <Search aria-hidden="true" />
+      </Button>
+    </form>
+  );
+};
 
 /**
  * 種類・口座・カテゴリ・立替・簡易登録・店舗の絞り込み。選ぶとすぐにその条件の一覧へ移る。
@@ -196,8 +234,23 @@ const Filters = ({
 
 /**
  * 一覧に出している取引の件数と、支出と収入の合計。
+ * 古い取引を省いた一覧では、合計が一部だけの額になるので、件数の上限を超えたことだけを出す。
  */
-const ListTotals = ({ transactions }: { transactions: TransactionListItem[] }) => {
+const ListTotals = ({
+  transactions,
+  truncated,
+}: {
+  transactions: TransactionListItem[];
+  truncated: boolean;
+}) => {
+  if (truncated) {
+    return (
+      <p className={styles.Truncated}>
+        {transactions.length} 件を超える取引が見つかりました。新しい {transactions.length}{" "}
+        件だけを出しています。語を足すか、期間を選んで絞り込んでください。
+      </p>
+    );
+  }
   const sumOf = (mode: TransactionMode) =>
     transactions
       .filter((transaction) => transaction.mode === mode)
@@ -496,6 +549,14 @@ const PanelSheet = ({
   );
 };
 
+/**
+ * 日付の列の書き方。期間の見出しからわからない分（年や月）だけを足す。
+ */
+const dayLabelOf = (date: string, period: string | null): string => {
+  if (period === null) return formatYearMonthDay(date);
+  return isYearPeriod(period) ? formatMonthDay(date) : formatDayOfMonth(date);
+};
+
 /** 最近見た月の一覧。キーは月と絞り込みの条件を含む一覧の URL */
 const listCache = createMonthPageCache<TransactionListItem[]>();
 
@@ -506,16 +567,19 @@ const TransactionList = ({
   transactions,
   filter,
   selectedId,
+  truncated = false,
 }: {
   transactions: TransactionListItem[];
   filter: TransactionFilter;
   selectedId: number | undefined;
+  /** 件数の上限を超え、古い取引を省いたか */
+  truncated?: boolean;
 }) => {
-  const yearly = isYearPeriod(filter.period);
+  const monthly = filter.period !== null && !isYearPeriod(filter.period);
   return (
     <div className={styles.TransactionList}>
       <Section label="" gap="none">
-        <ListTotals transactions={transactions} />
+        <ListTotals transactions={transactions} truncated={truncated} />
       </Section>
       {transactions.length === 0 ? (
         <Section label="">
@@ -528,16 +592,14 @@ const TransactionList = ({
               key={group.date}
               gap="none"
               // スクロールしても今見ている日付がわかるよう、日付をヘッダーの下に貼り付ける。
-              // 月のバーが出ているときはその下に並べる（年の一覧には月のバーがない）
+              // 月のバーが出ているときはその下に並べる（月の一覧のほかには月のバーがない）
               stickyTop={
-                yearly
-                  ? "var(--header-height)"
-                  : "calc(var(--header-height) + var(--month-bar-height))"
+                monthly
+                  ? "calc(var(--header-height) + var(--month-bar-height))"
+                  : "var(--header-height)"
               }
               label={
-                <span className={styles.DayLabel}>
-                  {yearly ? formatMonthDay(group.date) : formatDayOfMonth(group.date)}
-                </span>
+                <span className={styles.DayLabel}>{dayLabelOf(group.date, filter.period)}</span>
               }
             >
               {/* 一覧の始まりにだけ黒の線を引く */}
@@ -593,6 +655,11 @@ const TransactionListSkeleton = () => (
 );
 
 /**
+ * 全期間から探しているときの見出し。月や年の見出しと同じ場所に出す。
+ */
+const SearchHeading = () => <h1 className={styles.SearchHeading}>検索結果</h1>;
+
+/**
  * 取引の一覧の画面。日付ごとにまとめ、日付を左の列に出す。
  * 取引を選ぶと、広い画面では一覧の右にサイドパネルを、狭い画面では下からシートを出してその場で編集できる。
  */
@@ -600,6 +667,7 @@ const TransactionsPage = ({
   filter,
   currentMonth,
   transactions,
+  truncated,
   accounts,
   categories,
   placeName,
@@ -620,11 +688,14 @@ const TransactionsPage = ({
   // サーバーでは画面の幅がわからないので、サイドパネルで描いておく。狭い画面では CSS でパネルの列を隠している
   const sidePanel = useMediaQuery(SIDE_PANEL_MEDIA, true);
   // 期間（月か年）を移るときも、絞り込みはそのまま引き継ぐ
-  const periodHref = (period: string) => transactionsHref({ ...filter, period });
-  const yearly = isYearPeriod(filter.period);
-  const year = filter.period.slice(0, 4);
+  const periodHref = (period: string | null) => transactionsHref({ ...filter, period });
+  const { period } = filter;
+  const yearly = period !== null && isYearPeriod(period);
+  const month = period !== null && !yearly ? period : null;
+  // 全期間から月か年に切り替えると、今月か今年にする
+  const year = (period ?? currentMonth).slice(0, 4);
   // 月の見出しがスクロールで隠れたら、ヘッダーの下に月のバーを貼り付ける
-  const { headingRef, hidden: monthHeadingHidden } = useMonthHeadingHidden(!yearly);
+  const { headingRef, hidden: monthHeadingHidden } = useMonthHeadingHidden(month !== null);
 
   /**
    * パネルの列が縮みきったら、残しておいた中身を外す。中の要素のトランジションも届くので、列の幅の変化だけを見る。
@@ -640,9 +711,10 @@ const TransactionsPage = ({
       transactions={transactions}
       filter={filter}
       selectedId={selected?.transaction.id}
+      truncated={truncated}
     />
   );
-  const currentHref = periodHref(filter.period);
+  const currentHref = periodHref(period);
   useEffect(() => listCache.remember(currentHref, transactions), [currentHref, transactions]);
 
   return (
@@ -652,28 +724,31 @@ const TransactionsPage = ({
       onTransitionEnd={onTransitionEnd}
     >
       <div className={styles.main}>
-        {!yearly && (
-          <StickyMonthBar month={filter.period} hrefOf={periodHref} shown={monthHeadingHidden} />
+        {month !== null && (
+          <StickyMonthBar month={month} hrefOf={periodHref} shown={monthHeadingHidden} />
         )}
         <div className={styles.header}>
           <div className={styles.headingColumn}>
             <PeriodViewSwitch
               label="一覧の単位"
-              view={yearly ? "year" : "month"}
-              monthHref={periodHref(
-                yearly ? monthForYear(Number(year), currentMonth) : filter.period,
-              )}
+              view={period === null ? "all" : yearly ? "year" : "month"}
+              monthHref={periodHref(month ?? monthForYear(Number(year), currentMonth))}
               yearHref={periodHref(year)}
+              // 全期間の一覧は件数が多くなりすぎるので、キーワードで探しているときだけ選べるようにする
+              allHref={filter.keyword === undefined ? undefined : periodHref(null)}
             />
-            {yearly ? (
+            {period === null && <SearchHeading />}
+            {yearly && (
               <YearHeading year={Number(year)} hrefOf={(next) => periodHref(String(next))} />
-            ) : (
-              <MonthHeading month={filter.period} hrefOf={periodHref} headingRef={headingRef} />
+            )}
+            {month !== null && (
+              <MonthHeading month={month} hrefOf={periodHref} headingRef={headingRef} />
             )}
           </div>
           {/* 狭い画面ではボタンを上の行に出し、フィルタに全幅を使わせて横に折り返す */}
           <div className={styles.controls}>
             <div className={styles.filtersColumn}>
+              <SearchForm filter={filter} />
               <Filters
                 filter={filter}
                 accounts={accounts}
@@ -696,17 +771,21 @@ const TransactionsPage = ({
             </div>
           </div>
         </div>
-        <PeriodPager
-          period={filter.period}
-          previous={shiftPeriod(filter.period, -1)}
-          next={shiftPeriod(filter.period, 1)}
-          hrefOf={periodHref}
-          placeholder={(neighbor) => (
-            <NeighborList href={periodHref(neighbor)} filter={{ ...filter, period: neighbor }} />
-          )}
-        >
-          {list}
-        </PeriodPager>
+        {period === null ? (
+          list
+        ) : (
+          <PeriodPager
+            period={period}
+            previous={shiftPeriod(period, -1)}
+            next={shiftPeriod(period, 1)}
+            hrefOf={periodHref}
+            placeholder={(neighbor) => (
+              <NeighborList href={periodHref(neighbor)} filter={{ ...filter, period: neighbor }} />
+            )}
+          >
+            {list}
+          </PeriodPager>
+        )}
       </div>
       <div className={styles.panelColumn}>
         {sidePanel && shown !== null && (

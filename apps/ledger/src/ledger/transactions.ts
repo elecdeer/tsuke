@@ -12,14 +12,17 @@ import type { LedgerDb } from "../db.ts";
 import { periodRange } from "./dates.ts";
 import { hasUnreceivedAdvance, linkedAmountSql } from "./reimbursements.ts";
 import { itemCategoryId, itemGenreJoin } from "./itemCategory.ts";
+import { keywordConditions } from "./transactionSearch.ts";
 
 export type TransactionMode = (typeof transactions.$inferSelect)["mode"];
 export type Aggregation = (typeof transactions.$inferSelect)["aggregation"];
 
 /** 取引の一覧の絞り込み。period 以外は省略できる */
 export type TransactionFilter = {
-  /** 一覧にする期間。月（YYYY-MM）か年（YYYY） */
-  period: string;
+  /** 一覧にする期間。月（YYYY-MM）か年（YYYY）。null は全期間で、キーワードで探すときに使う */
+  period: string | null;
+  /** 店舗・品目・メモ・金額から探すキーワード。空白で区切ると、すべての語が当たる取引にする */
+  keyword?: string | undefined;
   mode?: TransactionMode | undefined;
   /** 支払元か入金先のどちらかがこの口座の取引 */
   accountId?: number | undefined;
@@ -74,8 +77,12 @@ const toAccounts = alias(accounts, "to_accounts");
  * カテゴリ・内訳は、一覧に出す品目の結合とは別の副問い合わせで絞る。条件に合わない品目も、取引の品目として一覧に出すため。
  */
 const filterConditions = (db: LedgerDb, filter: TransactionFilter): SQL[] => {
-  const { start, end } = periodRange(filter.period);
-  const conditions: SQL[] = [gte(transactions.date, start), lt(transactions.date, end)];
+  const conditions: SQL[] = [];
+  if (filter.period !== null) {
+    const { start, end } = periodRange(filter.period);
+    conditions.push(gte(transactions.date, start), lt(transactions.date, end));
+  }
+  if (filter.keyword !== undefined) conditions.push(...keywordConditions(db, filter.keyword));
   if (filter.advance === "unreceived") conditions.push(hasUnreceivedAdvance);
   if (filter.advance === "any") conditions.push(gt(transactions.advanceAmount, 0));
   if (filter.entry === "simple") conditions.push(eq(transactions.isSimpleEntry, true));
@@ -120,11 +127,14 @@ const filterConditions = (db: LedgerDb, filter: TransactionFilter): SQL[] => {
 
 /**
  * 絞り込みの条件に合う取引を、日付の新しい順に返す。同じ日は ID の新しい順。期間（月か年）の中の取引だけを返す。
+ * limit を渡すと、新しいほうからその件数までにする。
  */
 export const listTransactions = async (
   db: LedgerDb,
   filter: TransactionFilter,
+  { limit }: { limit?: number } = {},
 ): Promise<TransactionListItem[]> => {
+  const matching = and(...filterConditions(db, filter));
   const rows = await db
     .select({
       id: transactions.id,
@@ -152,7 +162,20 @@ export const listTransactions = async (
     .leftJoin(places, eq(places.id, transactions.placeId))
     .leftJoin(genres, itemGenreJoin)
     .leftJoin(categories, eq(categories.id, itemCategoryId))
-    .where(and(...filterConditions(db, filter)))
+    .where(
+      limit === undefined
+        ? matching
+        : // 品目を結合した行ではなく取引の数で区切るため、先に取引だけを選ぶ
+          inArray(
+            transactions.id,
+            db
+              .select({ id: transactions.id })
+              .from(transactions)
+              .where(matching)
+              .orderBy(desc(transactions.date), desc(transactions.id))
+              .limit(limit),
+          ),
+    )
     .orderBy(
       desc(transactions.date),
       desc(transactions.id),

@@ -22,15 +22,21 @@ import {
   isTransactionFavorite,
   setTransactionFavorite,
 } from "../../src/ledger/transactionTemplates.ts";
+import { searchTermsOf } from "../../src/ledger/transactionSearch.ts";
 import { listTransactions, type TransactionFilter } from "../../src/ledger/transactions.ts";
 import { OptionalIdSchema, OptionalMonthSchema, OptionalYearSchema } from "../../src/web/params.ts";
 
 export type Props = InferProps<typeof loader>;
 
+/** 全期間から探したときに一覧に出す取引の数の上限 */
+const SEARCH_LIMIT = 500;
+
 const TransactionsQuerySchema = v.object({
   month: OptionalMonthSchema,
   /** 年の一覧にするときの年。month より優先する */
   year: OptionalYearSchema,
+  /** 検索のキーワード。期間の指定がなければ全期間から探す */
+  q: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(200))),
   mode: v.optional(v.picklist(["payment", "income", "transfer", "adjustment"])),
   accountId: OptionalIdSchema,
   categoryId: OptionalIdSchema,
@@ -46,15 +52,22 @@ const TransactionsQuerySchema = v.object({
 type TransactionsQuery = v.InferOutput<typeof TransactionsQuerySchema>;
 
 /**
- * クエリから絞り込みの条件を取り出す。期間は年の指定があればその年、なければ月にし、どちらもなければ今月にする。
+ * クエリから絞り込みの条件を取り出す。期間は年の指定があればその年、なければ月にする。
+ * どちらもなければ、キーワードがあるときは全期間、ないときは今月にする。
  */
 const filterOf = (
-  { selected: _selected, month, year, ...query }: TransactionsQuery,
+  { selected: _selected, month, year, q, ...query }: TransactionsQuery,
   currentMonth: string,
-): TransactionFilter => ({
-  ...query,
-  period: year === undefined ? (month ?? currentMonth) : String(year),
-});
+): TransactionFilter => {
+  // 空の検索欄を送ると q は空文字になる
+  const keyword = q === undefined || searchTermsOf(q).length === 0 ? undefined : q;
+  const defaultPeriod = keyword === undefined ? currentMonth : null;
+  return {
+    ...query,
+    keyword,
+    period: year === undefined ? (month ?? defaultPeriod) : String(year),
+  };
+};
 
 /**
  * サイドパネルで開く取引と、その編集に使う店舗の名前を読む。取引がなければ null にしてパネルを閉じる。
@@ -82,8 +95,9 @@ export const loader = defineHandler.withValidator({ query: TransactionsQuerySche
 ) => {
   const currentMonth = monthOf(todayInTokyo());
   const filter = filterOf(query, currentMonth);
+  const limit = filter.period === null ? SEARCH_LIMIT : undefined;
   const [
-    transactions,
+    listed,
     accounts,
     paymentCategories,
     incomeCategories,
@@ -92,7 +106,8 @@ export const loader = defineHandler.withValidator({ query: TransactionsQuerySche
     chainNames,
     placeList,
   ] = await Promise.all([
-    listTransactions(db, filter),
+    // 上限を超えたかがわかるよう、1 件多く読む
+    listTransactions(db, filter, limit === undefined ? {} : { limit: limit + 1 }),
     listAccounts(db),
     listCategories(db, "payment"),
     listCategories(db, "income"),
@@ -110,7 +125,9 @@ export const loader = defineHandler.withValidator({ query: TransactionsQuerySche
   return {
     filter,
     currentMonth,
-    transactions,
+    transactions: listed.slice(0, limit),
+    /** 全期間から探した取引が上限を超え、古いものを省いたか */
+    truncated: limit !== undefined && listed.length > limit,
     accounts,
     categories: { payment: paymentCategories, income: incomeCategories },
     placeName: place?.name ?? null,
@@ -121,9 +138,15 @@ export const loader = defineHandler.withValidator({ query: TransactionsQuerySche
   };
 });
 
-export const head = defineHead<Props>((_c, props) => ({
-  title: `${isYearPeriod(props.filter.period) ? `${props.filter.period}年` : formatMonth(props.filter.period)}の取引`,
-}));
+/**
+ * 一覧の題。全期間から探しているときはキーワードを入れる。
+ */
+const titleOf = ({ period, keyword }: TransactionFilter): string => {
+  if (period === null) return `「${keyword}」の検索結果`;
+  return `${isYearPeriod(period) ? `${period}年` : formatMonth(period)}の取引`;
+};
+
+export const head = defineHead<Props>((_c, props) => ({ title: titleOf(props.filter) }));
 
 const SelectedQuerySchema = v.object({
   ...TransactionsQuerySchema.entries,
