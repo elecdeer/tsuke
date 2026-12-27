@@ -43,6 +43,22 @@ describe("transactionsHref", () => {
     );
   });
 
+  test("全期間なら期間を入れず、キーワードを q に入れる", () => {
+    expect(transactionsHref({ period: null, keyword: "A&B 店" })).toBe(
+      "/transactions?q=A%26B+%E5%BA%97",
+    );
+  });
+
+  test("期間を選んでキーワードで探しているときは、両方をクエリに入れる", () => {
+    expect(transactionsHref({ period: "2026", keyword: "milk" })).toBe(
+      "/transactions?year=2026&q=milk",
+    );
+  });
+
+  test("全期間からキーワードを外すと、クエリのない URL にする", () => {
+    expect(transactionsHref({ period: null })).toBe("/transactions");
+  });
+
   test("サイドパネルで開く取引を最後に入れる", () => {
     expect(transactionsHref({ period: "2026-10", accountId: 1 }, 12)).toBe(
       "/transactions?month=2026-10&accountId=1&selected=12",
@@ -60,6 +76,7 @@ describe("isFiltered", () => {
   });
 
   test.each([
+    { keyword: "牛乳" },
     { mode: "payment" },
     { accountId: 1 },
     { categoryId: 2 },

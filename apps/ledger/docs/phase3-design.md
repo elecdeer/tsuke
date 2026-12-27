@@ -113,7 +113,7 @@ Void の Pages（`pages/`）を使う。`pages/` はスパイクで作ったト�
 - 収入・振替・残高調整の新規登録
 - マスタの管理画面
 - 年の集計、月ごとの推移のグラフ、店舗別の集計
-- 品目名・メモでの検索
+- 品目名・メモでの検索（後から作った。[transaction-search-design.md](transaction-search-design.md)）
 - CSV の書き出し
 
 ## 作る順

@@ -41,6 +41,7 @@ import {
   TransactionUpdateSchema,
   updateTransaction,
 } from "../ledger/transactionEdit.ts";
+import { searchTermsOf } from "../ledger/transactionSearch.ts";
 import { listTransactions } from "../ledger/transactions.ts";
 import { toolSchema } from "./toolSchema.ts";
 
@@ -64,6 +65,9 @@ const PeriodSchema = v.pipe(
   ),
   v.description("月（YYYY-MM）か年（YYYY）"),
 );
+
+/** 全期間から探したときに返す取引の数の上限 */
+const SEARCH_LIMIT = 100;
 
 const READ_ONLY: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 const WRITE: ToolAnnotations = {
@@ -166,10 +170,21 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
     {
       title: "取引の一覧",
       description:
-        "期間（月か年）の取引を日付の新しい順に、品目・合計・口座名・店舗名・URL と一緒に返す。種類・口座・カテゴリ・内訳・店舗・チェーン・立替・簡易登録で絞り込める。",
+        "期間（月か年）の取引を日付の新しい順に、品目・合計・口座名・店舗名・URL と一緒に返す。種類・口座・カテゴリ・内訳・店舗・チェーン・立替・簡易登録で絞り込める。" +
+        `keyword を渡すと、店舗・品目・メモ・金額から探す。keyword があれば period は省け、そのときは全期間から新しい順に ${SEARCH_LIMIT} 件までを返す。`,
       inputSchema: toolSchema(
         v.object({
-          period: PeriodSchema,
+          period: v.optional(PeriodSchema),
+          keyword: v.optional(
+            v.pipe(
+              v.string(),
+              v.trim(),
+              v.maxLength(200),
+              v.description(
+                "探す語。空白で区切ると、すべての語が当たる取引にする。数字だけの語は、取引の合計か品目の金額と同じ額にも当たる",
+              ),
+            ),
+          ),
           mode: v.optional(v.picklist(["payment", "income", "transfer", "adjustment"])),
           accountId: v.optional(v.pipe(IdSchema, v.description("支払元か入金先がこの口座の取引"))),
           categoryId: v.optional(v.pipe(IdSchema, v.description("このカテゴリの品目を含む取引"))),
@@ -191,7 +206,17 @@ export const createLedgerMcpServer = ({ db, storage }: LedgerMcpDeps): McpServer
       ),
       annotations: READ_ONLY,
     },
-    async (filter) => jsonResult(await listTransactions(db, filter)),
+    async ({ period, keyword, ...filter }) => {
+      if (period !== undefined) {
+        return jsonResult(await listTransactions(db, { ...filter, keyword, period }));
+      }
+      if (keyword === undefined || searchTermsOf(keyword).length === 0) {
+        return errorResult("period か keyword を指定してください");
+      }
+      return jsonResult(
+        await listTransactions(db, { ...filter, keyword, period: null }, { limit: SEARCH_LIMIT }),
+      );
+    },
   );
 
   server.registerTool(

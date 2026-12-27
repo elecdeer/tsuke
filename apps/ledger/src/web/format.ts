@@ -33,6 +33,12 @@ export const formatMonthDay = (date: string): string => {
 };
 
 /**
+ * YYYY-MM-DD の日付を「2026/10/28 水」の形で書く。年をまたぐ一覧の日付の列で使う。
+ */
+export const formatYearMonthDay = (date: string): string =>
+  `${date.slice(0, 4)}/${formatMonthDay(date)}`;
+
+/**
  * YYYY-MM-DD の日付を「28 水」の形で書く。月がほかの所で分かる一覧の、日付の列で使う。
  */
 export const formatDayOfMonth = (date: string): string => {

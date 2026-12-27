@@ -7,6 +7,7 @@ import {
   formatMonthDay,
   formatPercent,
   formatSignedAmount,
+  formatYearMonthDay,
   formatYen,
 } from "./format.ts";
 
@@ -69,6 +70,12 @@ describe("formatDayOfMonth", () => {
 describe("formatMonthDay", () => {
   test("月と日と曜日を書く", () => {
     expect(formatMonthDay("2026-10-28")).toBe("10/28 水");
+  });
+});
+
+describe("formatYearMonthDay", () => {
+  test("年と月と日と曜日を書く", () => {
+    expect(formatYearMonthDay("2026-10-28")).toBe("2026/10/28 水");
   });
 });
 

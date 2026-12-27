@@ -141,6 +141,23 @@ describe("取引の tool", () => {
       arguments: { period: "2026-11" },
     });
     expect(jsonOf(listed)).toMatchObject([{ id, total: 250, fromAccountName: "財布" }]);
+
+    const found = await client.callTool({
+      name: "list_transactions",
+      arguments: { keyword: "牛乳" },
+    });
+    expect(jsonOf(found)).toMatchObject([{ id }]);
+  });
+
+  test("期間もキーワードもない一覧はエラーにする", async () => {
+    const { client } = await setup();
+
+    const result = await client.callTool({
+      name: "list_transactions",
+      arguments: { keyword: " " },
+    });
+
+    expect(result.isError).toBe(true);
   });
 
   test("URL を登録・編集・参照でき、http と https のほかは受け付けない", async () => {

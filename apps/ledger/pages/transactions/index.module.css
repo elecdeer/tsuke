@@ -1,3 +1,28 @@
+/* キーワードの検索欄 */
+.SearchForm {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  max-width: 24rem;
+}
+
+/* 全期間から探しているときの見出し。検索しても検索欄の位置が動かないよう、月の見出しと同じ高さを取る */
+.SearchHeading {
+  display: flex;
+  align-items: flex-end;
+  min-height: 6rem;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* 件数の上限を超えたことの知らせ */
+.Truncated {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+
 /* 絞り込み。狭い画面では横に折り返す */
 .Filters {
   display: flex;
@@ -314,6 +339,9 @@
         }
 
         > .filtersColumn {
+          display: flex;
+          flex-direction: column;
+          gap: 0.75rem;
           min-width: 0;
 
           @media (width >= 48rem) {
