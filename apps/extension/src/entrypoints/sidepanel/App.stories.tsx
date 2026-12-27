@@ -11,7 +11,6 @@ import App from "./App.tsx";
 const meta = preview.meta({
   title: "Sidebar/App",
   component: App,
-  decorators: [],
   loaders: [
     async (ctx) => {
       const serverUrl = (ctx.parameters.serverUrl as string | undefined) ?? MOCK_SERVER_URL;
